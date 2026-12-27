@@ -7,19 +7,39 @@ import { hashPassword } from "better-auth/crypto";
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
-async function main() {
-  const email = process.env.SEED_ADMIN_EMAIL;
-  const password = process.env.SEED_ADMIN_PASSWORD;
+type SeedUser = {
+  name: string;
+  role: Role;
+  emailVar: string;
+  passwordVar: string;
+};
+
+const users: SeedUser[] = [
+  {
+    name: "Admin",
+    role: Role.admin,
+    emailVar: "SEED_ADMIN_EMAIL",
+    passwordVar: "SEED_ADMIN_PASSWORD",
+  },
+  {
+    name: "Agent",
+    role: Role.agent,
+    emailVar: "SEED_AGENT_EMAIL",
+    passwordVar: "SEED_AGENT_PASSWORD",
+  },
+];
+
+async function seedUser({ name, role, emailVar, passwordVar }: SeedUser) {
+  const email = process.env[emailVar];
+  const password = process.env[passwordVar];
 
   if (!email || !password) {
-    throw new Error(
-      "SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must be set in .env"
-    );
+    throw new Error(`${emailVar} and ${passwordVar} must be set in .env`);
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    console.log(`Admin user ${email} already exists — skipping.`);
+    console.log(`${name} user ${email} already exists — skipping.`);
     return;
   }
 
@@ -31,10 +51,10 @@ async function main() {
     prisma.user.create({
       data: {
         id: userId,
-        name: "Admin",
+        name,
         email,
         emailVerified: false,
-        role: Role.admin,
+        role,
         createdAt: now,
         updatedAt: now,
       },
@@ -52,7 +72,13 @@ async function main() {
     }),
   ]);
 
-  console.log(`Admin user ${email} created successfully.`);
+  console.log(`${name} user ${email} created successfully.`);
+}
+
+async function main() {
+  for (const user of users) {
+    await seedUser(user);
+  }
 }
 
 main()
