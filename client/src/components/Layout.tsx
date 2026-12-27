@@ -1,6 +1,6 @@
-import { Outlet, useNavigate } from "react-router";
+import { NavLink, Outlet, useNavigate } from "react-router";
 import { signOut, useSession } from "@/lib/auth-client";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function Layout() {
   const { data: session } = useSession();
@@ -14,7 +14,19 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <nav className="flex items-center justify-between bg-background text-foreground border-b px-6 h-14">
-        <span className="text-lg font-bold">Helpdesk</span>
+        <div className="flex items-center gap-6">
+          <span className="text-lg font-bold">Helpdesk</span>
+          {session?.user.role === "admin" && (
+            <NavLink
+              to="/users"
+              className={({ isActive }) =>
+                buttonVariants({ variant: isActive ? "secondary" : "ghost" })
+              }
+            >
+              Users
+            </NavLink>
+          )}
+        </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">{session?.user?.name}</span>
           <Button variant="outline" onClick={handleSignOut}>
