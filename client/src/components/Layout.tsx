@@ -1,5 +1,6 @@
 import { Outlet, useNavigate } from "react-router";
-import { signOut, useSession } from "../lib/auth-client";
+import { signOut, useSession } from "@/lib/auth-client";
+import { Button } from "@/components/ui/button";
 
 export default function Layout() {
   const { data: session } = useSession();
@@ -12,16 +13,13 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <nav className="flex items-center justify-between bg-slate-800 text-white px-6 h-14">
+      <nav className="flex items-center justify-between bg-background text-foreground border-b px-6 h-14">
         <span className="text-lg font-bold">Helpdesk</span>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-white/80">{session?.user?.name}</span>
-          <button
-            className="inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 bg-transparent text-white border border-white/30 hover:bg-white/10 transition-colors cursor-pointer"
-            onClick={handleSignOut}
-          >
+          <span className="text-sm text-muted-foreground">{session?.user?.name}</span>
+          <Button variant="outline" onClick={handleSignOut}>
             Sign out
-          </button>
+          </Button>
         </div>
       </nav>
       <main className="flex-1 p-8 max-w-[1200px] w-full mx-auto">
