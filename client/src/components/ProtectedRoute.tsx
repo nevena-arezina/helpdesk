@@ -1,15 +1,12 @@
 import { Navigate, Outlet } from "react-router";
-import { useSession } from "../lib/auth-client";
+import { useSession } from "@/lib/auth-client";
+import PageLoader from "@/components/PageLoader";
 
 export default function ProtectedRoute() {
   const { data: session, isPending } = useSession();
 
   if (isPending) {
-    return (
-      <div className="flex items-center justify-center h-screen text-lg text-gray-500">
-        Loading...
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (!session) {
