@@ -19,6 +19,14 @@ export default function Layout() {
           <Link to="/" className="text-lg font-bold">
             Helpdesk
           </Link>
+          <NavLink
+            to="/tickets"
+            className={({ isActive }) =>
+              buttonVariants({ variant: isActive ? "secondary" : "ghost" })
+            }
+          >
+            Tickets
+          </NavLink>
           {session?.user.role === Role.admin && (
             <NavLink
               to="/users"
