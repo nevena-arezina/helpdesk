@@ -48,6 +48,8 @@ test.describe("Tickets page - webhook integration", () => {
     const ticket = await createTicket(request, { fromName: "Webhook Wendy" });
     await loginAsAgent(page);
     await page.goto("/tickets");
+    // Narrow to our row so it is on page 1 despite parallel tests' tickets.
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
     const row = page.getByRole("row").filter({ hasText: ticket.subject });
     await expect(row).toBeVisible();
     await expect(row).toContainText("Webhook Wendy");
@@ -61,6 +63,7 @@ test.describe("Tickets page - webhook integration", () => {
 
     const ticket = await createTicket(request);
     await page.reload();
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
     await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toBeVisible();
   });
 
