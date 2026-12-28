@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import type { InboundEmailInput } from "core/schemas/tickets.ts";
 import { loginAsAdmin, loginAsAgent } from "../fixtures/auth";
+import { createTicketsInDb } from "../fixtures/db";
 
 // Tickets are created through the real webhook (test API on port 3001),
 // then verified in the UI. Rendering details live in component tests.
@@ -64,11 +65,14 @@ test.describe("Tickets page - webhook integration", () => {
   });
 
   test("lists the newest ticket before an older one", async ({ page, request }) => {
-    const older = await createTicket(request);
-    const newer = await createTicket(request);
+    const prefix = uid();
+    const older = await createTicket(request, { subject: `${prefix} older` });
+    const newer = await createTicket(request, { subject: `${prefix} newer` });
 
     await loginAsAdmin(page);
     await page.goto("/tickets");
+    // Narrow to our rows so they stay on page 1 despite parallel tests' tickets.
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(prefix);
     await expect(page.getByRole("row").filter({ hasText: older.subject })).toBeVisible();
 
     const subjects = await page.getByRole("row").allInnerTexts();
@@ -90,6 +94,8 @@ test.describe("Tickets page - server-side sorting", () => {
 
     await loginAsAgent(page);
     await page.goto("/tickets");
+    // Narrow to our rows so they all land on page 1 despite parallel tests' tickets.
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(prefix);
     const ours = page.getByRole("row").filter({ hasText: prefix });
     await expect(ours).toHaveCount(3);
 
@@ -111,5 +117,130 @@ test.describe("Tickets page - server-side sorting", () => {
     const res = await page.request.get("/api/tickets?sortBy=bogus");
     expect(res.status()).toBe(400);
     expect(await res.json()).toHaveProperty("error");
+  });
+});
+
+test.describe("Tickets page - server-side filtering", () => {
+  test("filters by status and category, then clears the filters", async ({ page }) => {
+    // Statuses/categories can't be set via the webhook, so insert rows directly.
+    const prefix = uid();
+    const subject = (n: string) => `${prefix} ${n}`;
+    await createTicketsInDb([
+      { subject: subject("OpenTech"), status: "open", category: "technical_question" },
+      { subject: subject("OpenRefund"), status: "open", category: "refund_request" },
+      { subject: subject("ResolvedTech"), status: "resolved", category: "technical_question" },
+      { subject: subject("ClosedGeneral"), status: "closed", category: "general_question" },
+    ]);
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    const row = (n: string) => page.getByRole("row").filter({ hasText: subject(n) });
+    // Narrow to our rows so they all land on page 1 despite parallel tests' tickets.
+    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    await search.fill(prefix);
+    await expect(row("OpenTech")).toBeVisible();
+    await expect(row("ClosedGeneral")).toBeVisible();
+
+    await page.getByRole("combobox", { name: "Filter by status" }).click();
+    await page.getByRole("option", { name: "Open", exact: true }).click();
+    await expect(row("OpenTech")).toBeVisible();
+    await expect(row("OpenRefund")).toBeVisible();
+    await expect(row("ResolvedTech")).toHaveCount(0);
+    await expect(row("ClosedGeneral")).toHaveCount(0);
+
+    await page.getByRole("combobox", { name: "Filter by category" }).click();
+    await page.getByRole("option", { name: "Technical question" }).click();
+    await expect(row("OpenTech")).toBeVisible();
+    await expect(row("OpenRefund")).toHaveCount(0);
+
+    // "Clear filters" also clears the search, so re-narrow to check all of ours are back.
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(search).toHaveValue("");
+    await search.fill(prefix);
+    for (const n of ["OpenTech", "OpenRefund", "ResolvedTech", "ClosedGeneral"]) {
+      await expect(row(n)).toBeVisible();
+    }
+  });
+
+  test("rejects an invalid status with 400 for a signed-in user", async ({ page }) => {
+    await loginAsAgent(page);
+    const res = await page.request.get("/api/tickets?status=bogus");
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toHaveProperty("error");
+  });
+});
+
+test.describe("Tickets page - search", () => {
+  test("finds tickets by subject, sender name or sender email, then clears the search", async ({ page, request }) => {
+    // Lowercase token is stored; the search box gets it uppercased to prove case-insensitivity.
+    const token = `tok${uid().replace(/[^a-z0-9]/gi, "")}`.toLowerCase();
+    // All four share a group prefix in the subject, used to re-narrow after clearing.
+    const group = `grp${token}x`.replace(token, uid().replace(/[^a-z0-9]/gi, "").toLowerCase());
+    const inSubject = await createTicket(request, { subject: `${group} has ${token}` });
+    const inName = await createTicket(request, { subject: `${group} name`, fromName: `Name ${token}` });
+    const inEmail = await createTicket(request, { subject: `${group} email`, from: `${token}@example.com` });
+    const other = await createTicket(request, { subject: `${group} other` });
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    const row = (subject: string) => page.getByRole("row").filter({ hasText: subject });
+    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    await search.fill(group);
+    await expect(row(other.subject)).toBeVisible();
+
+    await search.fill(token.toUpperCase());
+    for (const t of [inSubject, inName, inEmail]) {
+      await expect(row(t.subject)).toBeVisible();
+    }
+    await expect(row(other.subject)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(search).toHaveValue("");
+    await search.fill(group);
+    for (const t of [inSubject, inName, inEmail, other]) {
+      await expect(row(t.subject)).toBeVisible();
+    }
+  });
+
+  test("treats underscore in the search as a literal character", async ({ page, request }) => {
+    const id = uid();
+    const literal = await createTicket(request, { subject: `${id}_x` });
+    const lookalike = await createTicket(request, { subject: `${id}ax` });
+
+    await loginAsAgent(page);
+    const res = await page.request.get(`/api/tickets?search=${encodeURIComponent(`${id}_x`)}`);
+    expect(res.status()).toBe(200);
+    const subjects = ((await res.json()).tickets as { subject: string }[]).map((t) => t.subject);
+    expect(subjects).toContain(literal.subject);
+    expect(subjects).not.toContain(lookalike.subject);
+  });
+
+  test("rejects a search over 200 characters with 400 for a signed-in user", async ({ page }) => {
+    await loginAsAgent(page);
+    const res = await page.request.get(`/api/tickets?search=${"a".repeat(201)}`);
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toHaveProperty("error");
+  });
+});
+
+test.describe("Tickets page - pagination", () => {
+  test("shows 10 tickets per page and moves to the next page", async ({ page, request }) => {
+    const token = `pg${uid().replace(/[^a-z0-9]/gi, "")}`.toLowerCase();
+    for (let i = 0; i < 12; i++) {
+      await createTicket(request, { subject: `${token} ticket ${i}` });
+    }
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(token);
+
+    const ours = page.getByRole("row").filter({ hasText: token });
+    await expect(ours).toHaveCount(10);
+    await expect(page.getByText("Showing 1–10 of 12")).toBeVisible();
+    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(ours).toHaveCount(2);
+    await expect(page.getByText("Page 2 of 2")).toBeVisible();
   });
 });
