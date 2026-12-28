@@ -107,4 +107,80 @@ describe("UsersPage", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
+
+  describe("editing", () => {
+    const users = [
+      { id: "1", name: "Alice Admin", email: "alice@example.com", role: "admin", createdAt: "2025-01-15T00:00:00.000Z" },
+      { id: "2", name: "Bob Agent", email: "bob@example.com", role: "agent", createdAt: "2025-02-20T00:00:00.000Z" },
+    ];
+
+    beforeEach(() => {
+      mockedAxios.get.mockResolvedValue({ data: { users } });
+    });
+
+    it("opens the Edit User dialog filled in with the clicked user", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Edit Bob Agent" }));
+
+      expect(await screen.findByRole("dialog", { name: "Edit User" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Name")).toHaveValue("Bob Agent");
+      expect(screen.getByLabelText("Email")).toHaveValue("bob@example.com");
+      expect(screen.getByLabelText("Password")).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Save Changes" })).toBeInTheDocument();
+    });
+
+    it("saves to the clicked user, closes the dialog and refetches users", async () => {
+      mockedAxios.put.mockResolvedValue({ data: { user: { id: "2" } } });
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Edit Bob Agent" }));
+      await screen.findByRole("dialog");
+      await user.clear(screen.getByLabelText("Name"));
+      await user.type(screen.getByLabelText("Name"), "Bob Builder");
+      await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(mockedAxios.put).toHaveBeenCalledWith("/api/users/2", {
+        name: "Bob Builder",
+        email: "bob@example.com",
+        password: "",
+      });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows each user's own details when switching between users", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Edit Alice Admin" }));
+      await screen.findByRole("dialog", { name: "Edit User" });
+      await user.type(screen.getByLabelText("Name"), " (unsaved)");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Edit Bob Agent" }));
+      await screen.findByRole("dialog", { name: "Edit User" });
+      expect(screen.getByLabelText("Name")).toHaveValue("Bob Agent");
+      expect(screen.getByLabelText("Email")).toHaveValue("bob@example.com");
+    });
+
+    it("opens an empty Create User form after editing a user", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Edit Alice Admin" }));
+      await screen.findByRole("dialog", { name: "Edit User" });
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "New User" }));
+      await screen.findByRole("dialog", { name: "Create User" });
+      expect(screen.getByLabelText("Name")).toHaveValue("");
+      expect(screen.getByLabelText("Email")).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Create User" })).toBeInTheDocument();
+    });
+  });
 });

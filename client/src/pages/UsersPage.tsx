@@ -6,32 +6,47 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
-import CreateUserForm from "./CreateUserForm";
+import UserForm, { type EditableUser } from "./UserForm";
 import UsersTable from "./UsersTable";
+
+// null = create a new user. Kept after the dialog closes so the title and
+// form don't switch while the close animation plays.
+type Editing = EditableUser | null;
 
 export default function UsersPage() {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Editing>(null);
+
+  const openDialog = (user: Editing) => {
+    setEditing(user);
+    setOpen(true);
+  };
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Users</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button />}>
-            <Plus />
-            New User
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create User</DialogTitle>
-            </DialogHeader>
-            <CreateUserForm onSuccess={() => setOpen(false)} />
-          </DialogContent>
-        </Dialog>
+        <Button onClick={() => openDialog(null)}>
+          <Plus />
+          New User
+        </Button>
       </div>
-      <UsersTable />
+      <UsersTable
+        onEdit={({ id, name, email }) => openDialog({ id, name, email })}
+      />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit User" : "Create User"}</DialogTitle>
+          </DialogHeader>
+          <UserForm
+            key={editing?.id ?? "create"}
+            user={editing ?? undefined}
+            onSuccess={() => setOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

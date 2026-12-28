@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { hashPassword } from "better-auth/crypto";
-import { createUserSchema } from "core/schemas/users.ts";
+import { createUserSchema, updateUserSchema } from "core/schemas/users.ts";
 import { Role } from "../generated/prisma/client";
 import { requireAuth } from "../middleware/require-auth";
 import { requireAdmin } from "../middleware/require-admin";
+import { validate } from "../lib/validate";
 import prisma from "../db";
 
 const router = Router();
@@ -27,17 +28,12 @@ router.get("/", async (_req, res) => {
 });
 
 router.post("/", async (req, res) => {
-  const result = createUserSchema.safeParse(req.body);
-  if (!result.success) {
-    res
-      .status(400)
-      .json({ error: result.error.issues[0]?.message ?? "Validation failed" });
-    return;
-  }
+  const data = validate(createUserSchema, req.body, res);
+  if (!data) return;
 
-  const { name, password } = result.data;
+  const { name, password } = data;
   // Better Auth lowercases emails on sign-in, so store them the same way.
-  const email = result.data.email.toLowerCase();
+  const email = data.email.toLowerCase();
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -76,6 +72,48 @@ router.post("/", async (req, res) => {
   ]);
 
   res.status(201).json({ user });
+});
+
+router.put("/:id", async (req, res) => {
+  const { id } = req.params;
+
+  const data = validate(updateUserSchema, req.body, res);
+  if (!data) return;
+
+  const { name, password } = data;
+  const email = data.email.toLowerCase();
+
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing && existing.id !== id) {
+    res.status(409).json({ error: "Email already exists" });
+    return;
+  }
+
+  const now = new Date();
+  const updateUser = prisma.user.update({
+    where: { id },
+    data: { name, email, updatedAt: now },
+    select: userSelect,
+  });
+
+  // A blank password keeps the current one.
+  const [user] = password
+    ? await prisma.$transaction([
+        updateUser,
+        prisma.account.updateMany({
+          where: { userId: id, providerId: "credential" },
+          data: { password: await hashPassword(password), updatedAt: now },
+        }),
+      ])
+    : [await updateUser];
+
+  res.json({ user });
 });
 
 export default router;

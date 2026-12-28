@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { renderWithQuery } from "@/test/render";
-import CreateUserForm from "./CreateUserForm";
+import UserForm from "./UserForm";
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
@@ -17,7 +17,7 @@ const validInput = {
 
 function renderForm() {
   const onSuccess = vi.fn();
-  renderWithQuery(<CreateUserForm onSuccess={onSuccess} />);
+  renderWithQuery(<UserForm onSuccess={onSuccess} />);
   return { onSuccess, user: userEvent.setup() };
 }
 
@@ -40,7 +40,7 @@ beforeEach(() => {
   );
 });
 
-describe("CreateUserForm", () => {
+describe("UserForm (create)", () => {
   it("renders name, email and password fields", () => {
     renderForm();
     expect(screen.getByLabelText("Name")).toHaveAttribute("type", "text");
@@ -197,7 +197,7 @@ describe("CreateUserForm", () => {
     const user = userEvent.setup();
     render(
       <QueryClientProvider client={queryClient}>
-        <CreateUserForm onSuccess={onSuccess} />
+        <UserForm onSuccess={onSuccess} />
       </QueryClientProvider>,
     );
     await fillForm(user);
@@ -229,5 +229,127 @@ describe("CreateUserForm", () => {
       ...validInput,
       email: "carol2@example.com",
     });
+  });
+});
+
+describe("UserForm (edit)", () => {
+  const existingUser = { id: "u1", name: "Alice Admin", email: "alice@example.com" };
+
+  function renderEditForm() {
+    const onSuccess = vi.fn();
+    renderWithQuery(<UserForm user={existingUser} onSuccess={onSuccess} />);
+    return { onSuccess, user: userEvent.setup() };
+  }
+
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+  it("fills in the user's name and email and leaves the password blank", () => {
+    renderEditForm();
+
+    expect(screen.getByLabelText("Name")).toHaveValue("Alice Admin");
+    expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+    expect(screen.getByLabelText("Password")).toHaveAttribute(
+      "placeholder",
+      "Leave blank to keep current",
+    );
+    expect(screen.getByRole("button", { name: "Save Changes" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create User" })).not.toBeInTheDocument();
+  });
+
+  it("saves changes with a blank password and calls onSuccess", async () => {
+    mockedAxios.put.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const { user, onSuccess } = renderEditForm();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Alice Updated");
+    await save(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(mockedAxios.put).toHaveBeenCalledWith("/api/users/u1", {
+      name: "Alice Updated",
+      email: "alice@example.com",
+      password: "",
+    });
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("sends a new password when one is entered", async () => {
+    mockedAxios.put.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const { user, onSuccess } = renderEditForm();
+
+    await user.type(screen.getByLabelText("Password"), "newpassword123");
+    await save(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(mockedAxios.put).toHaveBeenCalledWith("/api/users/u1", {
+      name: "Alice Admin",
+      email: "alice@example.com",
+      password: "newpassword123",
+    });
+  });
+
+  it("rejects a new password shorter than 8 characters", async () => {
+    const { user } = renderEditForm();
+
+    await user.type(screen.getByLabelText("Password"), "short");
+    await save(user);
+
+    expect(await screen.findByText("Password must be at least 8 characters")).toBeInTheDocument();
+    expect(mockedAxios.put).not.toHaveBeenCalled();
+  });
+
+  it("treats a password of only spaces as blank", async () => {
+    const { user } = renderEditForm();
+
+    await user.type(screen.getByLabelText("Password"), "     ");
+    await save(user);
+
+    // Trimmed to "", which means "keep the current password".
+    await waitFor(() => expect(mockedAxios.put).toHaveBeenCalled());
+    expect(mockedAxios.put.mock.calls[0]?.[1]).toMatchObject({ password: "" });
+  });
+
+  it("validates name and email the same way as when creating", async () => {
+    const { user } = renderEditForm();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Al");
+    await user.clear(screen.getByLabelText("Email"));
+    await user.type(screen.getByLabelText("Email"), "not-an-email");
+    await save(user);
+
+    expect(await screen.findByText("Name must be at least 3 characters")).toBeInTheDocument();
+    expect(screen.getByText("Invalid email address")).toBeInTheDocument();
+    expect(mockedAxios.put).not.toHaveBeenCalled();
+  });
+
+  it("disables the button and shows progress while saving", async () => {
+    mockedAxios.put.mockReturnValue(new Promise(() => {}));
+    const { user } = renderEditForm();
+    await save(user);
+
+    expect(await screen.findByRole("button", { name: "Saving..." })).toBeDisabled();
+  });
+
+  it("shows the server's error message when saving fails", async () => {
+    mockedAxios.put.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { error: "Email already exists" } },
+    });
+    const { user, onSuccess } = renderEditForm();
+    await save(user);
+
+    expect(await screen.findByText("Email already exists")).toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a generic update message", async () => {
+    mockedAxios.put.mockRejectedValue(new Error("Network Error"));
+    const { user } = renderEditForm();
+    await save(user);
+
+    expect(await screen.findByText("Failed to update user")).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { ADMIN, AGENT, login, loginAsAdmin, loginAsAgent } from "../fixtures/auth";
 
 // Redirects for /users (signed out, agent) are already covered in auth.spec.ts.
@@ -141,5 +141,175 @@ test.describe("POST /api/users authorization and validation", () => {
     });
     expect(dupe.status()).toBe(409);
     expect((await dupe.json()).error).toBe("Email already exists");
+  });
+});
+
+// ---- Edit user ----
+
+type TestUser = ReturnType<typeof uniqueUser>;
+
+// Creates the user to edit through the API as the (already logged in) admin,
+// so tests never touch the seeded ADMIN/AGENT users.
+async function createUserViaApi(page: Page, user: TestUser) {
+  const res = await page.request.post("/api/users", { data: user });
+  expect(res.status()).toBe(201);
+  return (await res.json()).user as { id: string; name: string; email: string; role: string };
+}
+
+async function openEditDialog(page: Page, name: string) {
+  await page.goto("/users");
+  await page.getByRole("button", { name: `Edit ${name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit User" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+// Signs out by dropping the session, then attempts a sign-in and returns whether the API accepted it.
+async function trySignIn(page: Page, creds: { email: string; password: string }) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(creds.email);
+  await page.getByLabel("Password").fill(creds.password);
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/auth/sign-in/email")),
+    page.getByRole("button", { name: "Sign in" }).click(),
+  ]);
+  return response.ok();
+}
+
+test.describe("Edit user (admin)", () => {
+  test("edits name and email via the dialog; role is unchanged and it persists after reload", async ({ page }) => {
+    const user = uniqueUser("edit");
+    const updated = uniqueUser("edited");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    const dialog = await openEditDialog(page, user.name);
+    await dialog.getByLabel("Name").fill(updated.name);
+    await dialog.getByLabel("Email").fill(updated.email);
+    await dialog.getByRole("button", { name: "Save Changes" }).click();
+
+    await expect(dialog).toBeHidden();
+    const row = page.getByRole("row", { name: new RegExp(updated.email) });
+    await expect(row).toContainText(updated.name);
+    await expect(row).toContainText(created.role);
+    await expect(page.getByRole("cell", { name: user.email })).toHaveCount(0);
+
+    await page.reload();
+    const reloadedRow = page.getByRole("row", { name: new RegExp(updated.email) });
+    await expect(reloadedRow).toContainText(updated.name);
+    await expect(reloadedRow).toContainText("agent");
+  });
+
+  test("blank password keeps the old password working", async ({ page }) => {
+    const user = uniqueUser("keeppw");
+    const updated = uniqueUser("keeppw-new");
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await openEditDialog(page, user.name);
+    await dialog.getByLabel("Name").fill(updated.name);
+    await dialog.getByLabel("Email").fill(updated.email);
+    await dialog.getByRole("button", { name: "Save Changes" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("row", { name: new RegExp(updated.email) })).toBeVisible();
+
+    expect(await trySignIn(page, { email: updated.email, password: user.password })).toBe(true);
+    await expect(page).toHaveURL("/");
+  });
+
+  test("a new password works for sign-in and the old one no longer does", async ({ page }) => {
+    const user = uniqueUser("newpw");
+    const newPassword = "brandnewpassword456";
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await openEditDialog(page, user.name);
+    await dialog.getByLabel("Password").fill(newPassword);
+    await dialog.getByRole("button", { name: "Save Changes" }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(await trySignIn(page, { email: user.email, password: user.password })).toBe(false);
+    await expect(page).toHaveURL(/\/login/);
+
+    expect(await trySignIn(page, { email: user.email, password: newPassword })).toBe(true);
+    await expect(page).toHaveURL("/");
+  });
+
+  test("shows 'Email already exists' when using another user's email and changes nothing", async ({ page }) => {
+    const user = uniqueUser("clash");
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await openEditDialog(page, user.name);
+    await dialog.getByLabel("Name").fill("Should Not Persist");
+    await dialog.getByLabel("Email").fill(AGENT.email);
+    await dialog.getByRole("button", { name: "Save Changes" }).click();
+
+    await expect(dialog.getByText("Email already exists")).toBeVisible();
+    await expect(dialog).toBeVisible();
+
+    await page.reload();
+    const row = page.getByRole("row", { name: new RegExp(user.email) });
+    await expect(row).toContainText(user.name);
+    await expect(page.getByText("Should Not Persist")).toHaveCount(0);
+    // The seeded agent keeps its own name.
+    await expect(page.getByRole("row", { name: new RegExp(AGENT.email) })).toContainText(AGENT.name);
+  });
+});
+
+test.describe("PUT /api/users/:id authorization and validation", () => {
+  test("returns 401 without a session", async ({ request }) => {
+    const res = await request.put("/api/users/1", { data: { ...uniqueUser("anon-put"), password: "" } });
+    expect(res.status()).toBe(401);
+  });
+
+  test("returns 403 for an agent and leaves the user unchanged", async ({ page }) => {
+    const user = uniqueUser("put-forbidden");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    await page.context().clearCookies();
+    await loginAsAgent(page);
+    const res = await page.request.put(`/api/users/${created.id}`, {
+      data: { name: "Hacked Name", email: user.email, password: "" },
+    });
+    expect(res.status()).toBe(403);
+
+    await page.context().clearCookies();
+    await loginAsAdmin(page);
+    const { users } = await (await page.request.get("/api/users")).json();
+    const found = users.find((u: { id: number }) => u.id === created.id);
+    expect(found.name).toBe(user.name);
+  });
+
+  test("returns 400 for an invalid body, 404 for an unknown id and 409 for a duplicate email", async ({ page }) => {
+    const user = uniqueUser("put-validate");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    const invalid = await page.request.put(`/api/users/${created.id}`, {
+      data: { name: "ab", email: "not-an-email", password: "short" },
+    });
+    expect(invalid.status()).toBe(400);
+
+    const missing = await page.request.put("/api/users/999999999", {
+      data: { name: user.name, email: uniqueUser("ghost").email, password: "" },
+    });
+    expect(missing.status()).toBe(404);
+    expect((await missing.json()).error).toBe("User not found");
+
+    const dupe = await page.request.put(`/api/users/${created.id}`, {
+      data: { name: user.name, email: AGENT.email.toUpperCase(), password: "" },
+    });
+    expect(dupe.status()).toBe(409);
+    expect((await dupe.json()).error).toBe("Email already exists");
+
+    // Keeping your own email is allowed.
+    const same = await page.request.put(`/api/users/${created.id}`, {
+      data: { name: `${user.name} v2`, email: user.email, password: "" },
+    });
+    expect(same.status()).toBe(200);
+    expect((await same.json()).user.role).toBe("agent");
   });
 });
