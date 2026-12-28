@@ -126,8 +126,22 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    /* An arrow over plain text instead of the text cursor, like a desktop app. */
+    @apply bg-background text-foreground cursor-default;
     }
+  /* Fields people type in keep the text cursor. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"]),
+  textarea,
+  [contenteditable="true"] {
+    @apply cursor-text;
+  }
+  /* Tailwind v4 gives buttons the default cursor; anything clickable gets the pointer. */
+  a[href],
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="combobox"]:not([aria-disabled="true"], [data-disabled]) {
+    @apply cursor-pointer;
+  }
   html {
     @apply font-sans;
     }
