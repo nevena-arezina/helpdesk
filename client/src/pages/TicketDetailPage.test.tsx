@@ -27,10 +27,12 @@ const agents: Agent[] = [
   { id: "u2", name: "Jane Doe" },
 ];
 
-// Answers the page's two requests: the ticket and the agents to assign it to.
+// Answers the page's requests: the ticket, its replies and the agents to
+// assign it to.
 function mockApi(data: TicketDetail = ticket) {
   mockedAxios.get.mockImplementation(async (url: string) => {
     if (url === "/api/agents") return { data: { agents } };
+    if (url.endsWith("/replies")) return { data: { replies: [] } };
     return { data };
   });
 }
@@ -60,6 +62,16 @@ describe("TicketDetailPage", () => {
 
     await screen.findByRole("heading", { name: ticket.subject });
     expect(mockedAxios.get).toHaveBeenCalledWith("/api/tickets/7");
+  });
+
+  it("shows the ticket's replies and a form to reply", async () => {
+    mockApi();
+    renderPage("7");
+
+    expect(await screen.findByRole("heading", { name: "Replies" })).toBeInTheDocument();
+    expect(await screen.findByText("No replies yet")).toBeInTheDocument();
+    expect(mockedAxios.get).toHaveBeenCalledWith("/api/tickets/7/replies");
+    expect(screen.getByRole("textbox", { name: "Reply to Alice Smith" })).toBeInTheDocument();
   });
 
   it("shows a loading skeleton while the ticket loads", () => {

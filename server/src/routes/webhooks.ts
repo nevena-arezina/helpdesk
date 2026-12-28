@@ -17,6 +17,7 @@ router.post("/inbound-email", requireWebhookSecret, async (req, res) => {
   const normalizedSubject = stripSubjectPrefixes(data.subject);
 
   // A reply to an open ticket from the same sender doesn't open a new one.
+  // Its body goes into that ticket's thread as a customer reply instead.
   const existingTicket = await prisma.ticket.findFirst({
     where: {
       senderEmail: data.from,
@@ -26,6 +27,9 @@ router.post("/inbound-email", requireWebhookSecret, async (req, res) => {
   });
 
   if (existingTicket) {
+    await prisma.reply.create({
+      data: { body: data.body, senderType: "customer", ticketId: existingTicket.id },
+    });
     res.status(200).json({ ticket: existingTicket });
     return;
   }

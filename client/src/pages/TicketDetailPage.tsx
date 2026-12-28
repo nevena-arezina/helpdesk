@@ -10,12 +10,10 @@ import {
 } from "core/constants/ticket-category.ts";
 import { statusLabel, ticketStatuses, type TicketStatus } from "core/constants/ticket-status.ts";
 import type { UpdateTicketInput } from "core/schemas/tickets.ts";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import ErrorAlert from "@/components/ErrorAlert";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -28,7 +26,10 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTime, initials } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import ReplyForm from "./ReplyForm";
+import ReplyThread from "./ReplyThread";
+import TicketMessage from "./TicketMessage";
 
 export interface TicketDetail {
   id: number;
@@ -145,26 +146,23 @@ export default function TicketDetailPage() {
           </div>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <Card>
-              <CardHeader className="flex flex-row items-center gap-3">
-                <Avatar>
-                  <AvatarFallback className="text-xs font-medium">
-                    {initials(ticket.senderName)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <CardTitle className="truncate">{ticket.senderName}</CardTitle>
-                  <CardDescription className="truncate">{ticket.senderEmail}</CardDescription>
-                </div>
-              </CardHeader>
-              <Separator />
-              <CardContent>
-                {/* Plain text only: email HTML from outside senders isn't trusted. */}
-                <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                  {ticket.body}
-                </p>
-              </CardContent>
-            </Card>
+            <div className="min-w-0 space-y-6">
+              <TicketMessage
+                name={ticket.senderName}
+                description={ticket.senderEmail}
+                senderType="customer"
+                createdAt={ticket.createdAt}
+                body={ticket.body}
+              />
+
+              <section className="space-y-4" aria-labelledby="replies-heading">
+                <h2 id="replies-heading" className="text-lg font-semibold">
+                  Replies
+                </h2>
+                <ReplyThread ticketId={ticket.id} senderName={ticket.senderName} />
+                <ReplyForm ticketId={ticket.id} senderName={ticket.senderName} />
+              </section>
+            </div>
 
             <Card size="sm">
               <CardHeader>

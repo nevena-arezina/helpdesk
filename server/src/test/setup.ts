@@ -9,7 +9,16 @@ const fn = () => mock<(...args: any[]) => any>();
 // Only the Prisma calls the routes make. Tests set return values per case.
 export const db = {
   user: { findMany: fn(), findUnique: fn(), findFirst: fn(), create: fn(), update: fn() },
-  ticket: { findMany: fn(), findUnique: fn(), count: fn(), update: fn(), updateMany: fn() },
+  ticket: {
+    findMany: fn(),
+    findUnique: fn(),
+    findFirst: fn(),
+    count: fn(),
+    create: fn(),
+    update: fn(),
+    updateMany: fn(),
+  },
+  reply: { findMany: fn(), create: fn() },
   session: { deleteMany: fn() },
   account: { create: fn(), updateMany: fn() },
   // Array form: the queries are already running, so wait for them all.
@@ -28,7 +37,7 @@ const requireAuth: RequestHandler = (req, _res, next) => {
 mock.module("../middleware/require-auth", () => ({ requireAuth }));
 
 afterEach(() => {
-  for (const model of [db.user, db.ticket, db.session, db.account]) {
+  for (const model of [db.user, db.ticket, db.reply, db.session, db.account]) {
     for (const method of Object.values(model)) method.mockReset();
   }
   db.$transaction.mockClear();

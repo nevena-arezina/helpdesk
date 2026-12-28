@@ -25,7 +25,8 @@ async function createTicket(request: APIRequestContext, overrides: Partial<Inbou
   };
   const res = await request.post(ENDPOINT, { data, headers });
   expect(res.status()).toBe(201);
-  return data;
+  const { ticket } = await res.json();
+  return { ...data, id: ticket.id as number };
 }
 
 test.describe("Tickets page - access and navigation", () => {
@@ -351,5 +352,42 @@ test.describe("Ticket detail page", () => {
     await expect(page).toHaveURL("/tickets");
     await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
     await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toContainText("Resolved");
+  });
+});
+
+test.describe("Ticket replies", () => {
+  test("an agent sends a reply that stays in the thread after reload", async ({ page, request }) => {
+    const ticket = await createTicket(request);
+    const reply = `Agent reply ${uid()}`;
+
+    await loginAsAgent(page);
+    await page.goto(`/tickets/${ticket.id}`);
+    await page.getByLabel("Reply").fill(reply);
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/replies") && r.ok()),
+      page.getByRole("button", { name: "Send Reply" }).click(),
+    ]);
+
+    const item = () => page.getByRole("list", { name: "Replies" }).getByRole("listitem").filter({ hasText: reply });
+    // The test agent's name is "Agent": once as the name, once as the badge.
+    await expect(item().getByText("Agent", { exact: true })).toHaveCount(2);
+    await page.reload();
+    await expect(item().getByText("Agent", { exact: true })).toHaveCount(2);
+  });
+
+  test("a follow-up email to the webhook appears as a customer reply", async ({ page, request }) => {
+    const { id, ...email } = await createTicket(request, { fromName: "Follow-up Fiona" });
+    const followUp = `Customer follow-up ${uid()}`;
+    const res = await request.post(ENDPOINT, {
+      data: { ...email, subject: `Re: ${email.subject}`, body: followUp },
+      headers,
+    });
+    expect(res.status()).toBe(200);
+
+    await loginAsAgent(page);
+    await page.goto(`/tickets/${id}`);
+    const item = page.getByRole("list", { name: "Replies" }).getByRole("listitem").filter({ hasText: followUp });
+    await expect(item).toContainText("Follow-up Fiona");
+    await expect(item.getByText("Customer", { exact: true })).toBeVisible();
   });
 });

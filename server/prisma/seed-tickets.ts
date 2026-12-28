@@ -1,5 +1,6 @@
 // Fills the tickets table with 100 sample tickets for trying out sorting and
-// filtering. Replaces every existing ticket. Run from server/:
+// filtering, then adds sample replies to a few (seed-replies.ts). Replaces
+// every existing ticket and reply. Run from server/:
 //   bun prisma/seed-tickets.ts
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -8,6 +9,7 @@ import {
   type TicketCategory,
   type TicketStatus,
 } from "../src/generated/prisma/client";
+import { seedReplies } from "./seed-replies";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -154,6 +156,8 @@ async function main() {
   });
 
   console.log(`Seeded ${count} tickets.`);
+
+  await seedReplies(prisma);
 }
 
 main()
