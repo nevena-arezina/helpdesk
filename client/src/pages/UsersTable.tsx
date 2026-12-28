@@ -43,6 +43,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { formatDate, initials } from "@/lib/format";
 
 export interface User {
   id: string;
@@ -56,18 +57,6 @@ interface UsersTableProps {
   onCreate: () => void;
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
-}
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-export function formatDate(iso: string) {
-  return dateFormat.format(new Date(iso));
-}
-
-export function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? [words[0]!, words.at(-1)!] : words;
-  return letters.map((word) => word[0]!.toUpperCase()).join("");
 }
 
 export default function UsersTable({ onCreate, onEdit, onDelete }: UsersTableProps) {

@@ -1,7 +1,10 @@
 import { Search, X } from "lucide-react";
-import type { TicketCategory } from "core/constants/ticket-category.ts";
-import type { TicketStatus } from "core/constants/ticket-status.ts";
-import type { TicketListQuery } from "core/schemas/tickets.ts";
+import {
+  categoryLabel,
+  ticketCategories,
+  type TicketCategory,
+} from "core/constants/ticket-category.ts";
+import { statusLabel, ticketStatuses, type TicketStatus } from "core/constants/ticket-status.ts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,25 +14,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { hasFilters, type TicketFilters } from "@/lib/ticket-filters";
 
-export type TicketFilters = Pick<TicketListQuery, "status" | "category" | "search">;
-
-export const hasFilters = ({ status, category, search }: TicketFilters) =>
-  Boolean(status || category || search?.trim());
 
 // null is "show all", so clearing a filter leaves it out of the request.
 const statusItems: { value: TicketStatus | null; label: string }[] = [
   { value: null, label: "All statuses" },
-  { value: "open", label: "Open" },
-  { value: "resolved", label: "Resolved" },
-  { value: "closed", label: "Closed" },
+  ...ticketStatuses.map((status) => ({ value: status, label: statusLabel[status] })),
 ];
 
 const categoryItems: { value: TicketCategory | null; label: string }[] = [
   { value: null, label: "All categories" },
-  { value: "general_question", label: "General question" },
-  { value: "technical_question", label: "Technical question" },
-  { value: "refund_request", label: "Refund request" },
+  ...ticketCategories.map((category) => ({ value: category, label: categoryLabel[category] })),
 ];
 
 interface TicketsFiltersProps {

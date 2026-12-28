@@ -22,6 +22,19 @@ export const ticketSortFields = [
 
 export type TicketSortField = (typeof ticketSortFields)[number];
 
+// Any of the fields, at least one. null unassigns or clears the category.
+export const updateTicketSchema = z
+  .object({
+    assignedToId: z.string().min(1, "Invalid agent").nullable().optional(),
+    status: z.enum(ticketStatuses, "Invalid status").optional(),
+    category: z.enum(ticketCategories, "Invalid category").nullable().optional(),
+  })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    error: "Nothing to update",
+  });
+
+export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
+
 export const ticketListQuerySchema = z.object({
   sortBy: z.enum(ticketSortFields).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),

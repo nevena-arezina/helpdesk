@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { Role } from "core/constants/role.ts";
 import { renderWithQuery } from "@/test/render";
-import UsersTable, { formatDate, initials } from "./UsersTable";
+import { formatDate, initials } from "@/lib/format";
+import UsersTable from "./UsersTable";
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
@@ -81,14 +82,13 @@ describe("UsersTable", () => {
     expect(await screen.findByText("1 user")).toBeInTheDocument();
   });
 
-  it("shows the created date in medium date style", async () => {
+  it("shows the created date as dd.mm.yyyy", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: [mockUsers[0]] } });
     renderTable();
 
-    const expected = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-      new Date("2025-01-15T00:00:00.000Z"),
-    );
-    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(
+      await screen.findByText(formatDate("2025-01-15T00:00:00.000Z")),
+    ).toHaveTextContent(/^\d{2}\.\d{2}\.2025$/);
   });
 
   it("shows an error alert when the request fails", async () => {
@@ -180,14 +180,5 @@ describe("initials", () => {
   it("uses one letter for a single name and ignores extra spaces", () => {
     expect(initials("Cher")).toBe("C");
     expect(initials("  bob   agent ")).toBe("BA");
-  });
-});
-
-describe("formatDate", () => {
-  it("formats an ISO date in medium date style", () => {
-    const iso = "2025-02-20T00:00:00.000Z";
-    expect(formatDate(iso)).toBe(
-      new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(iso)),
-    );
   });
 });

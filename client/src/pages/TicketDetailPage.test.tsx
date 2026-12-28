@@ -1,8 +1,10 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { renderWithQuery } from "@/test/render";
-import TicketDetailPage, { formatDateTime, type TicketDetail } from "./TicketDetailPage";
+import { formatDateTime } from "@/lib/format";
+import TicketDetailPage, { type Agent, type TicketDetail } from "./TicketDetailPage";
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
@@ -20,6 +22,23 @@ const ticket: TicketDetail = {
   updatedAt: "2025-03-02T11:30:00.000Z",
 };
 
+const agents: Agent[] = [
+  { id: "u1", name: "Agent Smith" },
+  { id: "u2", name: "Jane Doe" },
+];
+
+// Answers the page's two requests: the ticket and the agents to assign it to.
+function mockApi(data: TicketDetail = ticket) {
+  mockedAxios.get.mockImplementation(async (url: string) => {
+    if (url === "/api/agents") return { data: { agents } };
+    return { data };
+  });
+}
+
+const assigneeSelect = () => screen.getByRole("combobox", { name: "Assigned to" });
+const statusSelect = () => screen.getByRole("combobox", { name: "Status" });
+const categorySelect = () => screen.getByRole("combobox", { name: "Category" });
+
 const renderPage = (id = "7") =>
   renderWithQuery(<TicketDetailPage />, {
     route: { path: "/tickets/:id", url: `/tickets/${id}` },
@@ -36,7 +55,7 @@ beforeEach(() => {
 
 describe("TicketDetailPage", () => {
   it("fetches the ticket from the id in the URL", async () => {
-    mockedAxios.get.mockResolvedValue({ data: ticket });
+    mockApi();
     renderPage("7");
 
     await screen.findByRole("heading", { name: ticket.subject });
@@ -51,20 +70,24 @@ describe("TicketDetailPage", () => {
   });
 
   it("shows the ticket's details", async () => {
-    mockedAxios.get.mockResolvedValue({ data: ticket });
+    mockApi();
     renderPage();
 
     await screen.findByRole("heading", { name: ticket.subject });
-    expect(screen.getByText("open")).toBeInTheDocument();
-    expect(screen.getByText("technical question")).toBeInTheDocument();
-    expect(screen.getByText("Alice Smith (alice@example.com)")).toBeInTheDocument();
-    expect(screen.getByText("Unassigned")).toBeInTheDocument();
-    expect(screen.getByText(formatDateTime(ticket.createdAt))).toBeInTheDocument();
+    expect(statusSelect()).toHaveTextContent("Open");
+    expect(categorySelect()).toHaveTextContent("Technical question");
+    expect(
+      screen.getByText(`Ticket #7 · Opened ${formatDateTime(ticket.createdAt)}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Alice Smith")).toBeInTheDocument();
+    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+    expect(screen.getByText("AS")).toBeInTheDocument();
+    expect(assigneeSelect()).toHaveTextContent("Unassigned");
     expect(screen.getByText(formatDateTime(ticket.updatedAt))).toBeInTheDocument();
   });
 
   it("keeps the message's line breaks", async () => {
-    mockedAxios.get.mockResolvedValue({ data: ticket });
+    mockApi();
     renderPage();
 
     const body = await screen.findByText(/I keep getting an error/);
@@ -72,21 +95,16 @@ describe("TicketDetailPage", () => {
     expect(body).toHaveClass("whitespace-pre-wrap");
   });
 
-  it("shows the assigned agent and leaves out a missing category", async () => {
-    mockedAxios.get.mockResolvedValue({
-      data: { ...ticket, category: null, assignedTo: { id: "u1", name: "Agent Smith" } },
-    });
+  it("shows the assigned agent and None for a missing category", async () => {
+    mockApi({ ...ticket, category: null, assignedTo: { id: "u1", name: "Agent Smith" } });
     renderPage();
 
-    await screen.findByText("Agent Smith");
-    expect(screen.queryByText("Unassigned")).not.toBeInTheDocument();
-    expect(screen.queryByText("technical question")).not.toBeInTheDocument();
+    await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Agent Smith"));
+    expect(categorySelect()).toHaveTextContent("None");
   });
 
   it("shows the body as text, never as HTML", async () => {
-    mockedAxios.get.mockResolvedValue({
-      data: { ...ticket, body: "<img src=x onerror=alert(1)>" },
-    });
+    mockApi({ ...ticket, body: "<img src=x onerror=alert(1)>" });
     const { container } = renderPage();
 
     await screen.findByText("<img src=x onerror=alert(1)>");
@@ -94,7 +112,7 @@ describe("TicketDetailPage", () => {
   });
 
   it("links back to the ticket list", async () => {
-    mockedAxios.get.mockResolvedValue({ data: ticket });
+    mockApi();
     renderPage();
 
     expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
@@ -115,5 +133,172 @@ describe("TicketDetailPage", () => {
     renderPage();
 
     expect(await screen.findByText("Failed to load ticket")).toBeInTheDocument();
+  });
+
+  describe("assigning", () => {
+    it("lists Unassigned and every agent", async () => {
+      mockApi();
+      renderPage();
+      const user = userEvent.setup();
+
+      await screen.findByRole("heading", { name: ticket.subject });
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledWith("/api/agents"));
+      await user.click(assigneeSelect());
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((o) => o.textContent)).toEqual([
+        "Unassigned",
+        "Agent Smith",
+        "Jane Doe",
+      ]);
+    });
+
+    it("assigns the ticket to the chosen agent", async () => {
+      mockApi();
+      mockedAxios.patch.mockResolvedValue({
+        data: { ...ticket, assignedTo: { id: "u2", name: "Jane Doe" } },
+      });
+      renderPage();
+      const user = userEvent.setup();
+
+      await screen.findByRole("heading", { name: ticket.subject });
+      await user.click(assigneeSelect());
+      await user.click(await screen.findByRole("option", { name: "Jane Doe" }));
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/tickets/7", { assignedToId: "u2" });
+      await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Jane Doe"));
+    });
+
+    it("unassigns the ticket", async () => {
+      mockApi({ ...ticket, assignedTo: { id: "u1", name: "Agent Smith" } });
+      mockedAxios.patch.mockResolvedValue({ data: { ...ticket, assignedTo: null } });
+      renderPage();
+      const user = userEvent.setup();
+
+      await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Agent Smith"));
+      await user.click(assigneeSelect());
+      await user.click(await screen.findByRole("option", { name: "Unassigned" }));
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/tickets/7", { assignedToId: null });
+      await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Unassigned"));
+    });
+
+    it("shows the server's error when assigning fails", async () => {
+      mockApi();
+      mockedAxios.patch.mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 400, data: { error: "Invalid agent" } },
+      });
+      renderPage();
+      const user = userEvent.setup();
+
+      await screen.findByRole("heading", { name: ticket.subject });
+      await user.click(assigneeSelect());
+      await user.click(await screen.findByRole("option", { name: "Jane Doe" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Invalid agent");
+      expect(assigneeSelect()).toHaveTextContent("Unassigned");
+    });
+  });
+
+  // Opens the labelled dropdown and picks an option.
+  async function choose(select: () => HTMLElement, option: string) {
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: ticket.subject });
+    await user.click(select());
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
+
+  describe("updating status", () => {
+    it("lists every status", async () => {
+      mockApi();
+      renderPage();
+      const user = userEvent.setup();
+
+      await screen.findByRole("heading", { name: ticket.subject });
+      await user.click(statusSelect());
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((o) => o.textContent)).toEqual(["Open", "Resolved", "Closed"]);
+    });
+
+    it("sends only the new status and shows it", async () => {
+      mockApi();
+      mockedAxios.patch.mockResolvedValue({ data: { ...ticket, status: "resolved" } });
+      renderPage();
+
+      await choose(statusSelect, "Resolved");
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/tickets/7", { status: "resolved" });
+      await waitFor(() => expect(statusSelect()).toHaveTextContent("Resolved"));
+    });
+  });
+
+  describe("updating category", () => {
+    it("lists None and every category", async () => {
+      mockApi();
+      renderPage();
+      const user = userEvent.setup();
+
+      await screen.findByRole("heading", { name: ticket.subject });
+      await user.click(categorySelect());
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((o) => o.textContent)).toEqual([
+        "None",
+        "General question",
+        "Technical question",
+        "Refund request",
+      ]);
+    });
+
+    it("sends only the new category and shows it", async () => {
+      mockApi();
+      mockedAxios.patch.mockResolvedValue({ data: { ...ticket, category: "refund_request" } });
+      renderPage();
+
+      await choose(categorySelect, "Refund request");
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/tickets/7", {
+        category: "refund_request",
+      });
+      await waitFor(() => expect(categorySelect()).toHaveTextContent("Refund request"));
+    });
+
+    it("clears the category with None", async () => {
+      mockApi();
+      mockedAxios.patch.mockResolvedValue({ data: { ...ticket, category: null } });
+      renderPage();
+
+      await choose(categorySelect, "None");
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/tickets/7", { category: null });
+      await waitFor(() => expect(categorySelect()).toHaveTextContent("None"));
+    });
+  });
+
+  describe("saving changes", () => {
+    it("disables every dropdown so changes can't overlap", async () => {
+      mockApi();
+      mockedAxios.patch.mockReturnValue(new Promise(() => {}));
+      renderPage();
+
+      await choose(statusSelect, "Closed");
+
+      await waitFor(() => expect(statusSelect()).toBeDisabled());
+      expect(categorySelect()).toBeDisabled();
+      expect(assigneeSelect()).toBeDisabled();
+    });
+
+    it("falls back to a generic message when the error has no message", async () => {
+      mockApi();
+      mockedAxios.patch.mockRejectedValue(new Error("Network Error"));
+      renderPage();
+
+      await choose(statusSelect, "Closed");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Failed to update ticket");
+      expect(statusSelect()).toHaveTextContent("Open");
+    });
   });
 });

@@ -117,8 +117,9 @@ router.put("/:id", async (req, res) => {
   res.json({ user });
 });
 
-// Soft delete: mark the user as deleted and sign them out everywhere. The row
-// stays, but the user is hidden from the list and can't sign in.
+// Soft delete: mark the user as deleted, sign them out everywhere and unassign
+// their tickets so others can pick them up. The row stays, but the user is
+// hidden from the list and can't sign in.
 router.delete("/:id", async (req, res) => {
   const { id } = req.params;
 
@@ -139,6 +140,10 @@ router.delete("/:id", async (req, res) => {
       data: { deletedAt: new Date() },
     }),
     prisma.session.deleteMany({ where: { userId: id } }),
+    prisma.ticket.updateMany({
+      where: { assignedToId: id },
+      data: { assignedToId: null },
+    }),
   ]);
 
   res.status(204).end();

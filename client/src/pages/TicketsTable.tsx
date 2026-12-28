@@ -55,8 +55,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { hasFilters, type TicketFilters } from "./TicketsFilters";
-import { formatDate } from "./UsersTable";
+import { formatDate, pageRange } from "@/lib/format";
+import { hasFilters, type TicketFilters } from "@/lib/ticket-filters";
 
 export interface Ticket {
   id: number;
@@ -133,15 +133,8 @@ const edgePadding = (index: number) =>
 
 const sortIcons = { asc: ArrowUp, desc: ArrowDown, false: ArrowUpDown };
 
-export const PAGE_SIZE = 10;
+const PAGE_SIZE = 10;
 const firstPage: PaginationState = { pageIndex: 0, pageSize: PAGE_SIZE };
-
-// "Showing 11–20 of 95" for the current page.
-export function pageRange({ pageIndex, pageSize }: PaginationState, total: number) {
-  const from = pageIndex * pageSize + 1;
-  const to = Math.min((pageIndex + 1) * pageSize, total);
-  return `Showing ${from}–${to} of ${total}`;
-}
 
 interface TicketsTableProps {
   filters?: TicketFilters;

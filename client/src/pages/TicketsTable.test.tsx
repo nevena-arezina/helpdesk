@@ -4,8 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { renderWithQuery } from "@/test/render";
 import type { TicketListQuery } from "core/schemas/tickets.ts";
-import TicketsTable, { pageRange, type Ticket } from "./TicketsTable";
-import { formatDate } from "./UsersTable";
+import { formatDate, pageRange } from "@/lib/format";
+import TicketsTable, { type Ticket } from "./TicketsTable";
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import TicketsFilters, { type TicketFilters } from "./TicketsFilters";
+import type { TicketFilters } from "@/lib/ticket-filters";
+import TicketsFilters from "./TicketsFilters";
 import TicketsTable from "./TicketsTable";
 
 export default function TicketsPage() {

@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
-import TicketsFilters, { hasFilters, type TicketFilters } from "./TicketsFilters";
+import { hasFilters, type TicketFilters } from "@/lib/ticket-filters";
+import TicketsFilters from "./TicketsFilters";
 
 function renderFilters(filters: TicketFilters = {}) {
   const onChange = vi.fn();

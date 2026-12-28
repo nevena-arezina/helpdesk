@@ -34,6 +34,12 @@ describe("DeleteUserDialog", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
+  it("warns that the user's tickets will be unassigned", () => {
+    renderDialog();
+
+    expect(screen.getByText(/their tickets will be unassigned/)).toBeInTheDocument();
+  });
+
   it("renders nothing when closed", () => {
     renderWithQuery(<DeleteUserDialog user={bob} open={false} onOpenChange={vi.fn()} />);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();

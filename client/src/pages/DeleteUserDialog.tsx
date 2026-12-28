@@ -63,7 +63,8 @@ export default function DeleteUserDialog({
           <AlertDialogTitle>Delete User</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete {user?.name}? They will be removed
-            from the user list and will no longer be able to sign in.
+            from the user list, will no longer be able to sign in, and their
+            tickets will be unassigned.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {serverError && (

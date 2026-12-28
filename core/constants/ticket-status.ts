@@ -7,3 +7,9 @@ export const statusVariant: Record<TicketStatus, "default" | "secondary" | "outl
   resolved: "secondary",
   closed: "outline",
 };
+
+export const statusLabel: Record<TicketStatus, string> = {
+  open: "Open",
+  resolved: "Resolved",
+  closed: "Closed",
+};

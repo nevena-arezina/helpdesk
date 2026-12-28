@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import type { InboundEmailInput } from "core/schemas/tickets.ts";
 import { loginAsAdmin, loginAsAgent } from "../fixtures/auth";
 import { createTicketsInDb } from "../fixtures/db";
+import { createUserViaApi, uniqueUser } from "../fixtures/users";
 
 // Tickets are created through the real webhook (test API on port 3001),
 // then verified in the UI. Rendering details live in component tests.
@@ -265,5 +266,90 @@ test.describe("Ticket detail page", () => {
     await page.getByRole("link", { name: "Back to tickets" }).click();
     await expect(page).toHaveURL("/tickets");
     await expect(page.getByRole("heading", { name: "Tickets", level: 1 })).toBeVisible();
+  });
+
+  test("assigns a ticket to a user and keeps the assignment after reload", async ({ page, request }) => {
+    const ticket = await createTicket(request);
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
+    await page.getByRole("link", { name: ticket.subject }).click();
+    await expect(page).toHaveURL(/\/tickets\/\d+$/);
+
+    const assignee = page.getByRole("combobox", { name: "Assigned to" });
+    await assignee.click();
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/tickets/") && r.ok()),
+      page.getByRole("option", { name: "Agent" }).click(),
+    ]);
+    await expect(assignee).toHaveText(/^Agent/);
+
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveText(/^Agent/);
+  });
+
+  test("unassigns a ticket when its assignee is deleted", async ({ page, request }) => {
+    const ticket = await createTicket(request);
+    const user = uniqueUser("assignee");
+
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    await page.goto("/tickets");
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
+    await page.getByRole("link", { name: ticket.subject }).click();
+    await expect(page).toHaveURL(/\/tickets\/\d+$/);
+    const ticketUrl = page.url();
+
+    const assignee = page.getByRole("combobox", { name: "Assigned to" });
+    await assignee.click();
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/tickets/") && r.ok()),
+      page.getByRole("option", { name: user.name }).click(),
+    ]);
+    await expect(assignee).toHaveText(new RegExp(`^${user.name}`));
+
+    await page.goto("/users");
+    await page.getByRole("button", { name: `Delete ${user.name}`, exact: true }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Delete User" });
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.goto(ticketUrl);
+    await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveText(/^Unassigned/);
+  });
+
+  test("updates a ticket's status and category and keeps them after reload", async ({ page, request }) => {
+    const ticket = await createTicket(request);
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
+    await page.getByRole("link", { name: ticket.subject }).click();
+    await expect(page).toHaveURL(/\/tickets\/\d+$/);
+
+    const isPatch = (r: { request(): { method(): string }; url(): string; ok(): boolean }) =>
+      r.request().method() === "PATCH" && r.url().includes("/api/tickets/") && r.ok();
+
+    const status = page.getByRole("combobox", { name: "Status" });
+    await status.click();
+    await Promise.all([page.waitForResponse(isPatch), page.getByRole("option", { name: "Resolved" }).click()]);
+    await expect(status).toHaveText(/^Resolved/);
+
+    const category = page.getByRole("combobox", { name: "Category" });
+    await category.click();
+    await Promise.all([page.waitForResponse(isPatch), page.getByRole("option", { name: "Refund request" }).click()]);
+    await expect(category).toHaveText(/^Refund request/);
+
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Status" })).toHaveText(/^Resolved/);
+    await expect(page.getByRole("combobox", { name: "Category" })).toHaveText(/^Refund request/);
+
+    // The list reflects the change too.
+    await page.getByRole("link", { name: "Back to tickets" }).click();
+    await expect(page).toHaveURL("/tickets");
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
+    await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toContainText("resolved");
   });
 });
