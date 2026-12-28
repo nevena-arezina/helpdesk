@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { signOut, useSession } from "@/lib/auth-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -15,7 +15,9 @@ export default function Layout() {
     <div className="min-h-screen flex flex-col">
       <nav className="flex items-center justify-between bg-background text-foreground border-b px-6 h-14">
         <div className="flex items-center gap-6">
-          <span className="text-lg font-bold">Helpdesk</span>
+          <Link to="/" className="text-lg font-bold">
+            Helpdesk
+          </Link>
           {session?.user.role === "admin" && (
             <NavLink
               to="/users"
