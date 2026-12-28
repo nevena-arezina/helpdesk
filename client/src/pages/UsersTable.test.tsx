@@ -1,10 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { Role } from "core/constants/role.ts";
 import { renderWithQuery } from "@/test/render";
-import UsersTable from "./UsersTable";
+import UsersTable, { formatDate, initials } from "./UsersTable";
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
@@ -26,72 +26,93 @@ const mockUsers = [
   },
 ];
 
+function renderTable() {
+  const props = { onCreate: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn() };
+  renderWithQuery(<UsersTable {...props} />);
+  return { ...props, user: userEvent.setup() };
+}
+
+const rowFor = (name: string) => screen.getByText(name).closest("tr")!;
+
 beforeEach(() => {
   vi.resetAllMocks();
 });
 
 describe("UsersTable", () => {
-  it("should show skeleton rows while loading", () => {
+  it("shows skeleton rows while loading", () => {
     mockedAxios.get.mockReturnValue(new Promise(() => {}));
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
-    expect(screen.getByText("Name")).toBeInTheDocument();
-    expect(screen.getByText("Email")).toBeInTheDocument();
-    expect(screen.getByText("Role")).toBeInTheDocument();
-    expect(screen.getByText("Created")).toBeInTheDocument();
+    expect(screen.getByText("All users")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "User" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Role" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Created" })).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(6); // header + 5 skeleton rows
     expect(document.querySelector("[data-slot='skeleton']")).toBeInTheDocument();
   });
 
-  it("should display users in a table after loading", async () => {
+  it("shows each user's name, email, initials and role after loading", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
-    await waitFor(() => {
-      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
-    });
+    await screen.findByText("Alice Admin");
+    const alice = within(rowFor("Alice Admin"));
+    expect(alice.getByText("alice@example.com")).toBeInTheDocument();
+    expect(alice.getByText("AA")).toBeInTheDocument();
+    expect(alice.getByText("admin")).toBeInTheDocument();
 
-    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
-    expect(screen.getByText("admin")).toBeInTheDocument();
-    expect(screen.getByText("Bob Agent")).toBeInTheDocument();
-    expect(screen.getByText("bob@example.com")).toBeInTheDocument();
-    expect(screen.getByText("agent")).toBeInTheDocument();
+    const bob = within(rowFor("Bob Agent"));
+    expect(bob.getByText("bob@example.com")).toBeInTheDocument();
+    expect(bob.getByText("BA")).toBeInTheDocument();
+    expect(bob.getByText("agent")).toBeInTheDocument();
+
     expect(document.querySelector("[data-slot='skeleton']")).not.toBeInTheDocument();
   });
 
-  it("should format createdAt as a locale date string", async () => {
+  it("shows how many users there are", async () => {
+    mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
+    renderTable();
+    expect(await screen.findByText("2 users")).toBeInTheDocument();
+  });
+
+  it("says '1 user' for a single user", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: [mockUsers[0]] } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
-
-    const expectedDate = new Date("2025-01-15T00:00:00.000Z").toLocaleDateString();
-    await waitFor(() => {
-      expect(screen.getByText(expectedDate)).toBeInTheDocument();
-    });
+    renderTable();
+    expect(await screen.findByText("1 user")).toBeInTheDocument();
   });
 
-  it("should show an error alert when the request fails", async () => {
+  it("shows the created date in medium date style", async () => {
+    mockedAxios.get.mockResolvedValue({ data: { users: [mockUsers[0]] } });
+    renderTable();
+
+    const expected = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+      new Date("2025-01-15T00:00:00.000Z"),
+    );
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it("shows an error alert when the request fails", async () => {
     mockedAxios.get.mockRejectedValue(new Error("Network Error"));
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
-    await waitFor(() => {
-      expect(screen.getByText("Failed to fetch users")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Failed to fetch users")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("should render an empty table body when there are no users", async () => {
+  it("shows an empty state with a New User button when there are no users", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: [] } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const { user, onCreate } = renderTable();
 
-    await waitFor(() => {
-      expect(document.querySelector("[data-slot='skeleton']")).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText("No users yet")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
 
-    expect(screen.getByRole("table")).toBeInTheDocument();
-    expect(screen.getAllByRole("row")).toHaveLength(1); // header row only
+    await user.click(screen.getByRole("button", { name: "New User" }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("should call axios.get with /api/users", async () => {
+  it("calls axios.get with /api/users", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: [] } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
     await waitFor(() => {
       expect(mockedAxios.get).toHaveBeenCalledWith("/api/users");
@@ -100,7 +121,7 @@ describe("UsersTable", () => {
 
   it("shows an edit button for each user", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
     expect(await screen.findByRole("button", { name: "Edit Alice Admin" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Bob Agent" })).toBeInTheDocument();
@@ -108,9 +129,7 @@ describe("UsersTable", () => {
 
   it("calls onEdit with the clicked user", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
-    const onEdit = vi.fn();
-    const user = userEvent.setup();
-    renderWithQuery(<UsersTable onEdit={onEdit} onDelete={vi.fn()} />);
+    const { user, onEdit } = renderTable();
 
     await user.click(await screen.findByRole("button", { name: "Edit Bob Agent" }));
 
@@ -120,7 +139,7 @@ describe("UsersTable", () => {
 
   it("shows a delete button for agents but not for admins", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
-    renderWithQuery(<UsersTable onEdit={vi.fn()} onDelete={vi.fn()} />);
+    renderTable();
 
     expect(await screen.findByRole("button", { name: "Delete Bob Agent" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete Alice Admin" })).not.toBeInTheDocument();
@@ -130,15 +149,45 @@ describe("UsersTable", () => {
 
   it("calls onDelete with the clicked user", async () => {
     mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
-    const onDelete = vi.fn();
-    const onEdit = vi.fn();
-    const user = userEvent.setup();
-    renderWithQuery(<UsersTable onEdit={onEdit} onDelete={onDelete} />);
+    const { user, onDelete, onEdit } = renderTable();
 
     await user.click(await screen.findByRole("button", { name: "Delete Bob Agent" }));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(mockUsers[1]);
     expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("shows a tooltip when hovering the action buttons", async () => {
+    mockedAxios.get.mockResolvedValue({ data: { users: mockUsers } });
+    const { user } = renderTable();
+
+    await user.hover(await screen.findByRole("button", { name: "Edit Bob Agent" }));
+    expect(await screen.findByText("Edit")).toBeInTheDocument();
+    await user.unhover(screen.getByRole("button", { name: "Edit Bob Agent" }));
+
+    await user.hover(screen.getByRole("button", { name: "Delete Bob Agent" }));
+    expect(await screen.findByText("Delete")).toBeInTheDocument();
+  });
+});
+
+describe("initials", () => {
+  it("uses the first letters of the first and last words", () => {
+    expect(initials("Alice Admin")).toBe("AA");
+    expect(initials("mary jane watson")).toBe("MW");
+  });
+
+  it("uses one letter for a single name and ignores extra spaces", () => {
+    expect(initials("Cher")).toBe("C");
+    expect(initials("  bob   agent ")).toBe("BA");
+  });
+});
+
+describe("formatDate", () => {
+  it("formats an ISO date in medium date style", () => {
+    const iso = "2025-02-20T00:00:00.000Z";
+    expect(formatDate(iso)).toBe(
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(iso)),
+    );
   });
 });

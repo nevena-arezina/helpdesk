@@ -8,9 +8,17 @@ import UsersPage from "./UsersPage";
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
 
+const admin = {
+  id: "1",
+  name: "Alice Admin",
+  email: "alice@example.com",
+  role: "admin",
+  createdAt: "2025-01-15T00:00:00.000Z",
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
-  mockedAxios.get.mockResolvedValue({ data: { users: [] } });
+  mockedAxios.get.mockResolvedValue({ data: { users: [admin] } });
 });
 
 describe("UsersPage", () => {
@@ -18,9 +26,36 @@ describe("UsersPage", () => {
     renderWithQuery(<UsersPage />);
 
     expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
+    expect(screen.getByText("Manage who can sign in to the helpdesk.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New User" })).toBeInTheDocument();
     expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(await screen.findByText("Alice Admin")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("explains in the Create User dialog that new users are agents", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    await user.click(screen.getByRole("button", { name: "New User" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Create User" });
+    expect(dialog).toHaveAccessibleDescription(
+      "New users join as agents and can sign in right away.",
+    );
+  });
+
+  it("opens the Create User dialog from the empty state", async () => {
+    mockedAxios.get.mockResolvedValue({ data: { users: [] } });
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    await screen.findByText("No users yet");
+    const buttons = screen.getAllByRole("button", { name: "New User" });
+    expect(buttons).toHaveLength(2); // page header + empty state
+    await user.click(buttons[1]!);
+
+    expect(await screen.findByRole("dialog", { name: "Create User" })).toBeInTheDocument();
   });
 
   it("opens the Create User dialog when New User is clicked", async () => {
@@ -124,7 +159,10 @@ describe("UsersPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Edit Bob Agent" }));
 
-      expect(await screen.findByRole("dialog", { name: "Edit User" })).toBeInTheDocument();
+      const dialog = await screen.findByRole("dialog", { name: "Edit User" });
+      expect(dialog).toHaveAccessibleDescription(
+        "Update this user's details. Leave the password blank to keep the current one.",
+      );
       expect(screen.getByLabelText("Name")).toHaveValue("Bob Agent");
       expect(screen.getByLabelText("Email")).toHaveValue("bob@example.com");
       expect(screen.getByLabelText("Password")).toHaveValue("");
