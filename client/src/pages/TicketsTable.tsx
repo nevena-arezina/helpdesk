@@ -12,7 +12,6 @@ import {
 } from "@tanstack/react-table";
 import axios from "axios";
 import {
-  AlertCircle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -23,10 +22,10 @@ import {
   Inbox,
   SearchX,
 } from "lucide-react";
-import type { TicketCategory } from "core/constants/ticket-category.ts";
-import { statusVariant, type TicketStatus } from "core/constants/ticket-status.ts";
+import { categoryLabel, type TicketCategory } from "core/constants/ticket-category.ts";
+import { statusLabel, statusVariant, type TicketStatus } from "core/constants/ticket-status.ts";
 import type { TicketListQuery, TicketListResponse } from "core/schemas/tickets.ts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import ErrorAlert from "@/components/ErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,9 +98,7 @@ const columns = column.columns([
   column.accessor("status", {
     header: "Status",
     cell: (info) => (
-      <Badge variant={statusVariant[info.getValue()]} className="capitalize">
-        {info.getValue()}
-      </Badge>
+      <Badge variant={statusVariant[info.getValue()]}>{statusLabel[info.getValue()]}</Badge>
     ),
   }),
   column.accessor("category", {
@@ -109,9 +106,7 @@ const columns = column.columns([
     cell: (info) => {
       const category = info.getValue();
       return category ? (
-        <Badge variant="secondary" className="capitalize">
-          {category.replace(/_/g, " ")}
-        </Badge>
+        <Badge variant="secondary">{categoryLabel[category]}</Badge>
       ) : (
         <span className="text-muted-foreground">—</span>
       );
@@ -204,12 +199,7 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
   });
 
   if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle />
-        <AlertDescription>Failed to fetch tickets</AlertDescription>
-      </Alert>
-    );
+    return <ErrorAlert message="Failed to fetch tickets" />;
   }
 
   if (data && total === 0) {

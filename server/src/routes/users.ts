@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/require-auth";
 import { requireAdmin } from "../middleware/require-admin";
 import { validate } from "../lib/validate";
 import prisma from "../db";
+import type { Prisma } from "../generated/prisma/client";
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const userSelect = {
   email: true,
   role: true,
   createdAt: true,
-} as const;
+} satisfies Prisma.UserSelect;
 
 router.use(requireAuth, requireAdmin);
 

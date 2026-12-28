@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Role } from "core/constants/role.ts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import ErrorAlert from "@/components/ErrorAlert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  AlertCircle,
   Pencil,
   Plus,
   ShieldCheck,
@@ -69,12 +68,7 @@ export default function UsersTable({ onCreate, onEdit, onDelete }: UsersTablePro
   });
 
   if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle />
-        <AlertDescription>Failed to fetch users</AlertDescription>
-      </Alert>
-    );
+    return <ErrorAlert message="Failed to fetch users" />;
   }
 
   if (users?.length === 0) {

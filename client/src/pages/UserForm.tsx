@@ -2,14 +2,13 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { AlertCircle } from "lucide-react";
 import {
   createUserSchema,
   updateUserSchema,
   type CreateUserInput,
   type UpdateUserInput,
 } from "core/schemas/users";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import ErrorAlert from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -59,12 +58,6 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
     },
   });
 
-  const serverError = mutation.error
-    ? (axios.isAxiosError(mutation.error) &&
-        mutation.error.response?.data?.error) ||
-      `Failed to ${isEdit ? "update" : "create"} user`
-    : null;
-
   const fields = [
     { name: "name", label: "Name", type: "text", placeholder: "Full name", autoComplete: "off" },
     { name: "email", label: "Email", type: "email", placeholder: "user@example.com", autoComplete: "off" },
@@ -88,12 +81,10 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
       noValidate
     >
       <FieldGroup>
-        {serverError && (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertDescription>{serverError}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert
+          error={mutation.error}
+          fallback={`Failed to ${isEdit ? "update" : "create"} user`}
+        />
         {fields.map(({ name, label, ...inputProps }) => (
           <Controller
             key={name}

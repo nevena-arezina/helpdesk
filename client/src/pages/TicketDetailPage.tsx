@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   categoryLabel,
   ticketCategories,
@@ -10,8 +10,8 @@ import {
 } from "core/constants/ticket-category.ts";
 import { statusLabel, ticketStatuses, type TicketStatus } from "core/constants/ticket-status.ts";
 import type { UpdateTicketInput } from "core/schemas/tickets.ts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import ErrorAlert from "@/components/ErrorAlert";
 import {
   Card,
   CardContent,
@@ -124,14 +124,13 @@ export default function TicketDetailPage() {
       )}
 
       {error && (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertDescription>
-            {axios.isAxiosError(error) && error.response?.status === 404
+        <ErrorAlert
+          message={
+            axios.isAxiosError(error) && error.response?.status === 404
               ? "Ticket not found"
-              : "Failed to load ticket"}
-          </AlertDescription>
-        </Alert>
+              : "Failed to load ticket"
+          }
+        />
       )}
 
       {ticket && (
@@ -194,13 +193,7 @@ export default function TicketDetailPage() {
                     onChange={(assignedToId) => update.mutate({ assignedToId })}
                     disabled={update.isPending}
                   />
-                  {update.error && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {(axios.isAxiosError(update.error) &&
-                        update.error.response?.data?.error) ||
-                        "Failed to update ticket"}
-                    </p>
-                  )}
+                  <ErrorAlert error={update.error} fallback="Failed to update ticket" />
                   <Separator />
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-muted-foreground">Last updated</dt>

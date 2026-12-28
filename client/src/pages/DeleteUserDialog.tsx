@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { AlertCircle } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import ErrorAlert from "@/components/ErrorAlert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,12 +38,6 @@ export default function DeleteUserDialog({
     },
   });
 
-  const serverError = mutation.error
-    ? (axios.isAxiosError(mutation.error) &&
-        mutation.error.response?.data?.error) ||
-      "Failed to delete user"
-    : null;
-
   return (
     <AlertDialog
       open={open}
@@ -67,12 +60,7 @@ export default function DeleteUserDialog({
             tickets will be unassigned.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {serverError && (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertDescription>{serverError}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={mutation.error} fallback="Failed to delete user" />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={mutation.isPending}>Cancel</AlertDialogCancel>
           <AlertDialogAction

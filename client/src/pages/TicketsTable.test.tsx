@@ -93,11 +93,11 @@ describe("TicketsTable", () => {
     const alice = rowFor("Cannot log in to my account");
     expect(alice.getByText("Alice Smith")).toBeInTheDocument();
     expect(alice.getByText("alice@example.com")).toBeInTheDocument();
-    expect(alice.getByText("open")).toBeInTheDocument();
+    expect(alice.getByText("Open")).toBeInTheDocument();
     expect(alice.getByText(formatDate("2025-03-01T10:00:00.000Z"))).toBeInTheDocument();
 
-    expect(rowFor("Refund for order #123").getByText("resolved")).toBeInTheDocument();
-    expect(rowFor("How do I reset my password?").getByText("closed")).toBeInTheDocument();
+    expect(rowFor("Refund for order #123").getByText("Resolved")).toBeInTheDocument();
+    expect(rowFor("How do I reset my password?").getByText("Closed")).toBeInTheDocument();
     expect(document.querySelector("[data-slot='skeleton']")).not.toBeInTheDocument();
   });
 
@@ -114,13 +114,13 @@ describe("TicketsTable", () => {
     ]);
   });
 
-  it("shows the category with spaces instead of underscores", async () => {
+  it("shows the category label", async () => {
     mockedAxios.get.mockResolvedValue(response(mockTickets));
     renderWithQuery(<TicketsTable />);
 
     await screen.findByText("Cannot log in to my account");
-    expect(rowFor("Cannot log in to my account").getByText("technical question")).toBeInTheDocument();
-    expect(rowFor("Refund for order #123").getByText("refund request")).toBeInTheDocument();
+    expect(rowFor("Cannot log in to my account").getByText("Technical question")).toBeInTheDocument();
+    expect(rowFor("Refund for order #123").getByText("Refund request")).toBeInTheDocument();
   });
 
   it("shows a dash when a ticket has no category", async () => {

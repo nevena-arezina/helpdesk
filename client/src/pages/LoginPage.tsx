@@ -2,10 +2,9 @@ import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { AlertCircle } from "lucide-react";
+import { z } from "zod/v4";
 import { signIn, useSession } from "@/lib/auth-client";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import ErrorAlert from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -75,12 +74,7 @@ export default function LoginPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <FieldGroup>
-              {serverError && (
-                <Alert variant="destructive">
-                  <AlertCircle />
-                  <AlertDescription>{serverError}</AlertDescription>
-                </Alert>
-              )}
+              {serverError && <ErrorAlert message={serverError} />}
               <Controller
                 name="email"
                 control={control}
