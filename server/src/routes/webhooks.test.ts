@@ -55,8 +55,34 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(db.reply.create).not.toHaveBeenCalled();
   });
 
-  it("returns 400 for an invalid payload", async () => {
-    const res = await request(webhooksRouter, "POST", url, { ...email, from: "not-an-email" });
+  it.each(["RE: ", "Fwd: ", "re: fwd: Re: "])("strips a %p prefix from the subject", async (prefix) => {
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue({ id: 8 });
+
+    await request(webhooksRouter, "POST", url, { ...email, subject: `${prefix}Cannot log in` });
+
+    expect(db.ticket.create.mock.calls[0]![0].data.subject).toBe("Cannot log in");
+  });
+
+  it("keeps the email's HTML body", async () => {
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue({ id: 8 });
+
+    await request(webhooksRouter, "POST", url, { ...email, bodyHtml: "<p>Hi</p>" });
+
+    expect(db.ticket.create.mock.calls[0]![0].data.bodyHtml).toBe("<p>Hi</p>");
+  });
+
+  it.each([
+    ["a missing from", { from: undefined }],
+    ["a missing fromName", { fromName: undefined }],
+    ["a missing subject", { subject: undefined }],
+    ["a missing body", { body: undefined }],
+    ["an invalid sender email", { from: "not-an-email" }],
+    ["a blank sender name", { fromName: "   " }],
+    ["a blank subject", { subject: "   " }],
+  ])("returns 400 for %s", async (_label, overrides) => {
+    const res = await request(webhooksRouter, "POST", url, { ...email, ...overrides });
 
     expect(res.status).toBe(400);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();

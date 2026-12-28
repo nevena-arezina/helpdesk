@@ -12,6 +12,131 @@ const updatedTicket = {
 const patch = (body: unknown, id: string | number = 7) =>
   request(ticketsRouter, "PATCH", `/${id}`, body);
 
+const list = (query = "") => request(ticketsRouter, "GET", `/${query}`);
+const findManyArgs = () => db.ticket.findMany.mock.calls[0]![0];
+
+describe("GET /api/tickets", () => {
+  it("returns the first 10 tickets, newest first, with the total", async () => {
+    db.ticket.findMany.mockResolvedValue([{ id: 7 }]);
+    db.ticket.count.mockResolvedValue(25);
+
+    const res = await list();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ tickets: [{ id: 7 }], total: 25, page: 1, pageSize: 10 });
+    expect(findManyArgs()).toMatchObject({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: 0,
+      take: 10,
+    });
+  });
+
+  it("sorts by the requested field and order, with id breaking ties", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list("?sortBy=subject&sortOrder=asc");
+
+    expect(findManyArgs().orderBy).toEqual([{ subject: "asc" }, { id: "asc" }]);
+  });
+
+  it("filters by status and category, and counts with the same filter", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list("?status=open&category=refund_request");
+
+    const { where } = findManyArgs();
+    expect(where).toEqual({ status: "open", category: "refund_request" });
+    expect(db.ticket.count).toHaveBeenCalledWith({ where });
+  });
+
+  it("searches subject, sender name and sender email, ignoring case", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list("?search=%20printer%20");
+
+    const contains = { contains: "printer", mode: "insensitive" };
+    expect(findManyArgs().where.OR).toEqual([
+      { subject: contains },
+      { senderName: contains },
+      { senderEmail: contains },
+    ]);
+  });
+
+  it("searches for %, _ and \\ as plain text", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list(`?search=${encodeURIComponent("50%_off\\")}`);
+
+    expect(findManyArgs().where.OR[0].subject.contains).toBe("50\\%\\_off\\\\");
+  });
+
+  it("treats a blank search as no search", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list("?search=%20%20");
+
+    expect(findManyArgs().where.OR).toBeUndefined();
+  });
+
+  it("skips to the requested page", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    const res = await list("?page=3&pageSize=20");
+
+    expect(findManyArgs()).toMatchObject({ skip: 40, take: 20 });
+    expect(res.body).toMatchObject({ page: 3, pageSize: 20 });
+  });
+
+  it.each([
+    ["an unknown sortBy", "?sortBy=bogus"],
+    ["an unknown status", "?status=bogus"],
+    ["a search over 200 characters", `?search=${"a".repeat(201)}`],
+    ["page 0", "?page=0"],
+    ["a pageSize over 100", "?pageSize=101"],
+  ])("rejects %s with 400", async (_label, query) => {
+    const res = await list(query);
+
+    expect(res.status).toBe(400);
+    expect(db.ticket.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/tickets/:id", () => {
+  it("returns the ticket, without the email HTML", async () => {
+    db.ticket.findUnique.mockResolvedValue(updatedTicket);
+
+    const res = await request(ticketsRouter, "GET", "/7");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(updatedTicket);
+    const { where, select } = db.ticket.findUnique.mock.calls[0]![0];
+    expect(where).toEqual({ id: 7 });
+    expect(select.body).toBe(true);
+    expect(select.bodyHtml).toBeUndefined();
+  });
+
+  it("returns 404 when the ticket doesn't exist", async () => {
+    db.ticket.findUnique.mockResolvedValue(null);
+
+    const res = await request(ticketsRouter, "GET", "/7");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects an invalid ticket id with 400", async () => {
+    const res = await request(ticketsRouter, "GET", "/abc");
+
+    expect(res.status).toBe(400);
+    expect(db.ticket.findUnique).not.toHaveBeenCalled();
+  });
+});
+
 describe("PATCH /api/tickets/:id", () => {
   it("assigns the ticket to an existing agent and returns it", async () => {
     db.ticket.findUnique.mockResolvedValue({ id: 7 });

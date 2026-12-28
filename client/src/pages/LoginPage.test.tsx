@@ -92,6 +92,17 @@ describe("LoginPage", () => {
     expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
   });
 
+  it("sends an already signed-in user to the dashboard", () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { id: "u1" } },
+      isPending: false,
+    } as ReturnType<typeof useSession>);
+    renderPage();
+
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
   it("falls back to a generic message when the error has none", async () => {
     mockedSignIn.mockResolvedValue({ data: null, error: {} } as never);
     const user = renderPage();
