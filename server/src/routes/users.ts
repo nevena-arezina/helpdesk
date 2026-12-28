@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { hashPassword } from "better-auth/crypto";
 import { createUserSchema, updateUserSchema } from "core/schemas/users.ts";
-import { Role } from "../generated/prisma/client";
+import { Role } from "core/constants/role.ts";
 import { requireAuth } from "../middleware/require-auth";
 import { requireAdmin } from "../middleware/require-admin";
 import { validate } from "../lib/validate";
@@ -21,6 +21,7 @@ router.use(requireAuth, requireAdmin);
 
 router.get("/", async (_req, res) => {
   const users = await prisma.user.findMany({
+    where: { deletedAt: null },
     select: userSelect,
     orderBy: { createdAt: "asc" },
   });
@@ -84,7 +85,7 @@ router.put("/:id", async (req, res) => {
   const email = data.email.toLowerCase();
 
   const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) {
+  if (!target || target.deletedAt) {
     res.status(404).json({ error: "User not found" });
     return;
   }
@@ -114,6 +115,33 @@ router.put("/:id", async (req, res) => {
     : [await updateUser];
 
   res.json({ user });
+});
+
+// Soft delete: mark the user as deleted and sign them out everywhere. The row
+// stays, but the user is hidden from the list and can't sign in.
+router.delete("/:id", async (req, res) => {
+  const { id } = req.params;
+
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user || user.deletedAt) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  if (user.role === Role.admin) {
+    res.status(403).json({ error: "Admin users cannot be deleted" });
+    return;
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    }),
+    prisma.session.deleteMany({ where: { userId: id } }),
+  ]);
+
+  res.status(204).end();
 });
 
 export default router;

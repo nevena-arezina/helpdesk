@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import DeleteUserDialog, { type DeletableUser } from "./DeleteUserDialog";
 import UserForm, { type EditableUser } from "./UserForm";
 import UsersTable from "./UsersTable";
 
@@ -17,6 +18,8 @@ type Editing = EditableUser | null;
 export default function UsersPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState<DeletableUser | null>(null);
 
   const openDialog = (user: Editing) => {
     setEditing(user);
@@ -34,6 +37,10 @@ export default function UsersPage() {
       </div>
       <UsersTable
         onEdit={({ id, name, email }) => openDialog({ id, name, email })}
+        onDelete={({ id, name }) => {
+          setDeleting({ id, name });
+          setDeleteOpen(true);
+        }}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -47,6 +54,11 @@ export default function UsersPage() {
           />
         </DialogContent>
       </Dialog>
+      <DeleteUserDialog
+        user={deleting}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+      />
     </div>
   );
 }

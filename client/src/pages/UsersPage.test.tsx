@@ -183,4 +183,71 @@ describe("UsersPage", () => {
       expect(screen.getByRole("button", { name: "Create User" })).toBeInTheDocument();
     });
   });
+
+  describe("deleting", () => {
+    const users = [
+      { id: "1", name: "Alice Admin", email: "alice@example.com", role: "admin", createdAt: "2025-01-15T00:00:00.000Z" },
+      { id: "2", name: "Bob Agent", email: "bob@example.com", role: "agent", createdAt: "2025-02-20T00:00:00.000Z" },
+      { id: "3", name: "Carol Agent", email: "carol@example.com", role: "agent", createdAt: "2025-03-10T00:00:00.000Z" },
+    ];
+
+    beforeEach(() => {
+      mockedAxios.get.mockResolvedValue({ data: { users } });
+    });
+
+    it("asks for confirmation before deleting", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Delete Bob Agent" }));
+
+      expect(await screen.findByRole("alertdialog", { name: "Delete User" })).toBeInTheDocument();
+      expect(screen.getByText(/delete Bob Agent\?/)).toBeInTheDocument();
+      expect(mockedAxios.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes the confirmed user, closes the dialog and refetches users", async () => {
+      mockedAxios.delete.mockResolvedValue({ status: 204 });
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
+
+      await user.click(await screen.findByRole("button", { name: "Delete Carol Agent" }));
+      await screen.findByRole("alertdialog");
+      await user.click(screen.getByRole("button", { name: "Delete" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(mockedAxios.delete).toHaveBeenCalledWith("/api/users/3");
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not delete when cancelled", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Delete Bob Agent" }));
+      await screen.findByRole("alertdialog");
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(mockedAxios.delete).not.toHaveBeenCalled();
+    });
+
+    it("does not carry an error over to the next user", async () => {
+      mockedAxios.isAxiosError.mockReturnValue(false);
+      mockedAxios.delete.mockRejectedValueOnce(new Error("Network Error"));
+      const user = userEvent.setup();
+      renderWithQuery(<UsersPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Delete Bob Agent" }));
+      await user.click(await screen.findByRole("button", { name: "Delete" }));
+      expect(await screen.findByText("Failed to delete user")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Delete Carol Agent" }));
+      await screen.findByText(/delete Carol Agent\?/);
+      expect(screen.queryByText("Failed to delete user")).not.toBeInTheDocument();
+    });
+  });
 });

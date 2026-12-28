@@ -279,7 +279,7 @@ test.describe("PUT /api/users/:id authorization and validation", () => {
     await page.context().clearCookies();
     await loginAsAdmin(page);
     const { users } = await (await page.request.get("/api/users")).json();
-    const found = users.find((u: { id: number }) => u.id === created.id);
+    const found = users.find((u: { id: string }) => u.id === created.id);
     expect(found.name).toBe(user.name);
   });
 
@@ -311,5 +311,157 @@ test.describe("PUT /api/users/:id authorization and validation", () => {
     });
     expect(same.status()).toBe(200);
     expect((await same.json()).user.role).toBe("agent");
+  });
+});
+
+// ---- Delete user (soft delete) ----
+
+async function confirmDelete(page: Page, name: string) {
+  await page.goto("/users");
+  await page.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete User" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test.describe("Delete user (admin)", () => {
+  test("deletes a user via the confirm dialog; the row stays gone after reload", async ({ page }) => {
+    const user = uniqueUser("del");
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await confirmDelete(page, user.name);
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("row", { name: new RegExp(user.email) })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("cell", { name: ADMIN.email })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(user.email) })).toHaveCount(0);
+  });
+
+  test("cancelling leaves the user in place after reload", async ({ page }) => {
+    const user = uniqueUser("keep");
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await confirmDelete(page, user.name);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole("row", { name: new RegExp(user.email) })).toBeVisible();
+  });
+
+  test("a deleted user cannot sign in", async ({ page }) => {
+    const user = uniqueUser("nologin");
+    await loginAsAdmin(page);
+    await createUserViaApi(page, user);
+
+    const dialog = await confirmDelete(page, user.name);
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(await trySignIn(page, user)).toBe(false);
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByText("Invalid email or password")).toBeVisible();
+  });
+
+  test("a signed-in user loses access once an admin deletes them", async ({ page, browser }) => {
+    const user = uniqueUser("kicked");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    // The victim signs in within a separate browser context.
+    const victimContext = await browser.newContext();
+    try {
+      const victim = await victimContext.newPage();
+      await login(victim, user);
+      await expect(victim).toHaveURL("/");
+      expect((await victim.request.get("/api/me")).status()).toBe(200);
+
+      const res = await page.request.delete(`/api/users/${created.id}`);
+      expect(res.status()).toBe(204);
+
+      expect((await victim.request.get("/api/me")).status()).toBe(401);
+      await victim.goto("/");
+      await expect(victim).toHaveURL(/\/login/);
+    } finally {
+      await victimContext.close();
+    }
+  });
+
+  test("the seeded admin has no delete button and cannot be deleted via the API", async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.goto("/users");
+    await expect(page.getByRole("button", { name: `Delete ${ADMIN.name}`, exact: true })).toHaveCount(0);
+
+    const { users } = await (await page.request.get("/api/users")).json();
+    const admin = users.find((u: { email: string }) => u.email === ADMIN.email);
+
+    const res = await page.request.delete(`/api/users/${admin.id}`);
+    expect(res.status()).toBe(403);
+    expect((await res.json()).error).toBe("Admin users cannot be deleted");
+
+    await page.reload();
+    await expect(page.getByRole("cell", { name: ADMIN.email })).toBeVisible();
+    expect(await trySignIn(page, ADMIN)).toBe(true);
+    await expect(page).toHaveURL("/");
+  });
+});
+
+test.describe("DELETE /api/users/:id", () => {
+  test("returns 401 without a session", async ({ request }) => {
+    expect((await request.delete("/api/users/1")).status()).toBe(401);
+  });
+
+  test("returns 403 for an agent and does not delete the target", async ({ page }) => {
+    const user = uniqueUser("del-forbidden");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    await page.context().clearCookies();
+    await loginAsAgent(page);
+    expect((await page.request.delete(`/api/users/${created.id}`)).status()).toBe(403);
+
+    await page.context().clearCookies();
+    await loginAsAdmin(page);
+    const { users } = await (await page.request.get("/api/users")).json();
+    expect(users.map((u: { email: string }) => u.email)).toContain(user.email);
+  });
+
+  test("returns 404 for an unknown id and when deleting the same user twice", async ({ page }) => {
+    const user = uniqueUser("del-twice");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+
+    const unknown = await page.request.delete("/api/users/999999999");
+    expect(unknown.status()).toBe(404);
+    expect((await unknown.json()).error).toBe("User not found");
+
+    expect((await page.request.delete(`/api/users/${created.id}`)).status()).toBe(204);
+    const again = await page.request.delete(`/api/users/${created.id}`);
+    expect(again.status()).toBe(404);
+    expect((await again.json()).error).toBe("User not found");
+  });
+
+  test("a deleted user cannot be edited and their email stays taken", async ({ page }) => {
+    const user = uniqueUser("del-gone");
+    await loginAsAdmin(page);
+    const created = await createUserViaApi(page, user);
+    expect((await page.request.delete(`/api/users/${created.id}`)).status()).toBe(204);
+
+    const put = await page.request.put(`/api/users/${created.id}`, {
+      data: { name: user.name, email: user.email, password: "" },
+    });
+    expect(put.status()).toBe(404);
+
+    const post = await page.request.post("/api/users", { data: { ...uniqueUser("reuse"), email: user.email } });
+    expect(post.status()).toBe(409);
+    expect((await post.json()).error).toBe("Email already exists");
+
+    const { users } = await (await page.request.get("/api/users")).json();
+    expect(users.map((u: { email: string }) => u.email)).not.toContain(user.email);
   });
 });

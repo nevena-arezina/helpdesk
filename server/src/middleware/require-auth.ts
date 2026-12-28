@@ -7,7 +7,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     headers: fromNodeHeaders(req.headers),
   });
 
-  if (!session) {
+  if (!session || session.user.deletedAt) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }

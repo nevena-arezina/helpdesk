@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
+import { Role } from "core/constants/role.ts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,21 +13,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertCircle, Pencil } from "lucide-react";
+import { AlertCircle, Pencil, Trash2 } from "lucide-react";
 
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: "admin" | "agent";
+  role: Role;
   createdAt: string;
 }
 
 interface UsersTableProps {
   onEdit: (user: User) => void;
+  onDelete: (user: User) => void;
 }
 
-export default function UsersTable({ onEdit }: UsersTableProps) {
+export default function UsersTable({ onEdit, onDelete }: UsersTableProps) {
   const { data: users, isLoading, error } = useQuery({
     queryKey: ["users"],
     queryFn: async () => {
@@ -65,7 +67,7 @@ export default function UsersTable({ onEdit }: UsersTableProps) {
                 <TableCell><Skeleton className="h-4 w-40" /></TableCell>
                 <TableCell><Skeleton className="h-5 w-14 rounded-full" /></TableCell>
                 <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                <TableCell><Skeleton className="h-8 w-8 rounded-md" /></TableCell>
+                <TableCell><Skeleton className="ml-auto h-8 w-16 rounded-md" /></TableCell>
               </TableRow>
             ))
           : users?.map((user) => (
@@ -74,7 +76,7 @@ export default function UsersTable({ onEdit }: UsersTableProps) {
                 <TableCell>{user.email}</TableCell>
                 <TableCell>
                   <Badge
-                    variant={user.role === "admin" ? "default" : "secondary"}
+                    variant={user.role === Role.admin ? "default" : "secondary"}
                   >
                     {user.role}
                   </Badge>
@@ -91,6 +93,17 @@ export default function UsersTable({ onEdit }: UsersTableProps) {
                   >
                     <Pencil />
                   </Button>
+                  {/* Admins can't be deleted. */}
+                  {user.role !== Role.admin && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onDelete(user)}
+                      aria-label={`Delete ${user.name}`}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { Role } from "../generated/prisma/client";
+import { Role } from "core/constants/role.ts";
 
 export const requireAdmin: RequestHandler = (req, res, next) => {
   if (req.user?.role !== Role.admin) {

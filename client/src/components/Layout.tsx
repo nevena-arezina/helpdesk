@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { Role } from "core/constants/role.ts";
 import { signOut, useSession } from "@/lib/auth-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -18,7 +19,7 @@ export default function Layout() {
           <Link to="/" className="text-lg font-bold">
             Helpdesk
           </Link>
-          {session?.user.role === "admin" && (
+          {session?.user.role === Role.admin && (
             <NavLink
               to="/users"
               className={({ isActive }) =>
