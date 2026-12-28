@@ -1,20 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { ADMIN, AGENT, login, loginAsAdmin } from "../fixtures/auth";
+import { ADMIN, login, loginAsAdmin } from "../fixtures/auth";
 import { createUserViaApi, trySignIn, uniqueUser } from "../fixtures/users";
 
-// Happy paths for user CRUD through the real UI, server and database.
-// Form validation, dialogs and error messages are covered by component tests.
+// User CRUD through the real UI, server, database and Better Auth sign-in.
+// Form validation, dialogs and error messages are covered by component tests,
+// and the routes' edge cases by server unit tests.
 
 test.describe("User Management", () => {
-  test("lists users", async ({ page }) => {
-    await loginAsAdmin(page);
-    await page.getByRole("link", { name: "Users" }).click();
-    await expect(page).toHaveURL("/users");
-
-    await expect(page.getByRole("row", { name: new RegExp(ADMIN.email) })).toContainText("admin");
-    await expect(page.getByRole("row", { name: new RegExp(AGENT.email) })).toContainText("agent");
-  });
-
   test("creates a user who can then sign in", async ({ page }) => {
     const user = uniqueUser("created");
     await loginAsAdmin(page);

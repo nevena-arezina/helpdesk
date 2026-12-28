@@ -29,7 +29,9 @@ Follow the Testing section of `CLAUDE.md`. E2E tests are only for things that tr
 - Data persistence after reload
 - Full-stack integration flows (e.g. an API call creates data that then appears in the UI)
 
-Do NOT write E2E tests for rendering, display logic, component states, form validation, error messages, or API call verification. Those belong in component tests (Vitest + React Testing Library). If you think something needs that kind of coverage, say so in your summary instead of writing an E2E test for it.
+Do NOT write E2E tests for rendering, display logic, component states, form validation, error messages, or API call verification. Those belong in component tests (Vitest + React Testing Library). Do NOT write E2E tests for API status codes (400/401/403/404/409), query building (sorting, filtering, search, pagination) or other route edge cases either: those belong in server unit tests (`bun test`, `server/src/**/*.test.ts`). If you think something needs that kind of coverage, say so in your summary instead of writing an E2E test for it.
+
+Keep the suite to the bare minimum: happy paths only, and only what cannot be tested with unit or component tests. Before writing a test, check the existing component and server unit tests. Never duplicate what they already cover. Prefer one test that walks through a whole flow over several overlapping ones.
 
 ## E2E Testing Infrastructure
 
@@ -102,7 +104,8 @@ test.describe("Admin-only routes", () => {
 ## Quality Checks
 
 Before finishing, verify:
-- [ ] Every test needs a real browser + server (otherwise it belongs in a component test)
+- [ ] Every test needs a real browser + server (otherwise it belongs in a component or server unit test)
+- [ ] No test duplicates what an existing component or unit test already covers
 - [ ] Tests have descriptive names that explain the expected behavior
 - [ ] No `waitForTimeout` calls
 - [ ] Web-first, auto-retrying assertions are used throughout
