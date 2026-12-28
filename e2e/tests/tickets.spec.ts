@@ -350,6 +350,6 @@ test.describe("Ticket detail page", () => {
     await page.getByRole("link", { name: "Back to tickets" }).click();
     await expect(page).toHaveURL("/tickets");
     await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
-    await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toContainText("resolved");
+    await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toContainText("Resolved");
   });
 });
