@@ -13,6 +13,7 @@ const mockedAxios = vi.mocked(axios, { deep: true });
 const agentReply: Reply = {
   id: 1,
   body: "Have you tried resetting your password?",
+  bodyHtml: null,
   senderType: "agent",
   user: { id: "u2", name: "Jane Doe" },
   createdAt: "2025-03-01T11:00:00.000Z",
@@ -21,6 +22,7 @@ const agentReply: Reply = {
 const customerReply: Reply = {
   id: 2,
   body: "Yes,\nstill no luck.",
+  bodyHtml: null,
   senderType: "customer",
   user: null,
   createdAt: "2025-03-01T12:00:00.000Z",
@@ -106,6 +108,21 @@ describe("ReplyThread", () => {
     const body = await screen.findByText(/still no luck/);
     expect(body.textContent).toBe("Yes,\nstill no luck.");
     expect(body).toHaveClass("whitespace-pre-wrap");
+  });
+
+  it("shows a reply's email HTML with scripts and event handlers removed", async () => {
+    mockReplies([
+      {
+        ...customerReply,
+        bodyHtml: '<p>Still <strong>broken</strong></p><img src="x" onerror="alert(1)"><script>alert(2)</script>',
+      },
+    ]);
+    const { container } = renderThread();
+
+    expect(await screen.findByText("broken")).toContainHTML("<strong>broken</strong>");
+    expect(container.querySelector("img")).not.toHaveAttribute("onerror");
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.queryByText(/still no luck/)).not.toBeInTheDocument();
   });
 
   describe("long threads", () => {

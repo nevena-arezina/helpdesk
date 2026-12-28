@@ -35,6 +35,7 @@ export interface TicketDetail {
   id: number;
   subject: string;
   body: string;
+  bodyHtml: string | null;
   status: TicketStatus;
   category: TicketCategory | null;
   senderName: string;
@@ -153,6 +154,7 @@ export default function TicketDetailPage() {
                 senderType="customer"
                 createdAt={ticket.createdAt}
                 body={ticket.body}
+                bodyHtml={ticket.bodyHtml}
               />
 
               <section className="space-y-4" aria-labelledby="replies-heading">

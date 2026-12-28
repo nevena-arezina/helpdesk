@@ -13,6 +13,7 @@ const ticket: TicketDetail = {
   id: 7,
   subject: "Cannot log in to my account",
   body: "Hi,\n\nI keep getting an error when I sign in.",
+  bodyHtml: null,
   status: "open",
   category: "technical_question",
   senderName: "Alice Smith",
@@ -115,7 +116,20 @@ describe("TicketDetailPage", () => {
     expect(categorySelect()).toHaveTextContent("None");
   });
 
-  it("shows the body as text, never as HTML", async () => {
+  it("shows the email's HTML with scripts and event handlers removed", async () => {
+    mockApi({
+      ...ticket,
+      bodyHtml: '<p>Hi, <em>please</em> help</p><img src="x" onerror="alert(1)"><script>alert(2)</script>',
+    });
+    const { container } = renderPage();
+
+    expect(await screen.findByText("please")).toContainHTML("<em>please</em>");
+    expect(container.querySelector("img")).not.toHaveAttribute("onerror");
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.queryByText(/I keep getting an error/)).not.toBeInTheDocument();
+  });
+
+  it("shows the plain-text body as text, never as HTML", async () => {
     mockApi({ ...ticket, body: "<img src=x onerror=alert(1)>" });
     const { container } = renderPage();
 

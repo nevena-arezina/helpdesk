@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import DOMPurify from "dompurify";
 import { senderTypeLabel, type SenderType } from "core/constants/sender-type.ts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,8 @@ interface TicketMessageProps {
   senderType: SenderType;
   createdAt: string;
   body: string;
+  /** The email's HTML part, if it had one. Shown instead of body, sanitized. */
+  bodyHtml?: string | null;
   /** Cut bodies longer than 8 lines short, with a "Show more" button. */
   collapsible?: boolean;
 }
@@ -27,11 +30,12 @@ export default function TicketMessage({
   senderType,
   createdAt,
   body,
+  bodyHtml,
   collapsible = false,
 }: TicketMessageProps) {
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
-  const bodyRef = useRef<HTMLParagraphElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const collapsed = collapsible && !expanded;
 
   // Whether the body is cut short depends on how it wraps at the current
@@ -45,7 +49,7 @@ export default function TicketMessage({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [collapsed, body]);
+  }, [collapsed, body, bodyHtml]);
 
   return (
     <Card className={cn(senderType === "agent" && "bg-muted/50")}>
@@ -74,16 +78,24 @@ export default function TicketMessage({
       </CardHeader>
       <Separator />
       <CardContent>
-        {/* Plain text only: email HTML from outside senders isn't trusted. */}
-        <p
-          ref={bodyRef}
-          className={cn(
-            "text-sm leading-relaxed whitespace-pre-wrap break-words",
-            collapsed && "line-clamp-8",
-          )}
-        >
-          {body}
-        </p>
+        {bodyHtml ? (
+          // Email HTML comes from outside senders: sanitize it to prevent XSS.
+          <div
+            ref={bodyRef}
+            className={cn("text-sm leading-relaxed break-words", collapsed && "line-clamp-8")}
+            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(bodyHtml) }}
+          />
+        ) : (
+          <div
+            ref={bodyRef}
+            className={cn(
+              "text-sm leading-relaxed whitespace-pre-wrap break-words",
+              collapsed && "line-clamp-8",
+            )}
+          >
+            {body}
+          </div>
+        )}
         {collapsible && overflows && (
           <Button
             variant="link"

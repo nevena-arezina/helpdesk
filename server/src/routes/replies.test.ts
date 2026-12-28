@@ -11,6 +11,7 @@ app.use("/:ticketId/replies", repliesRouter);
 const reply = {
   id: 1,
   body: "Try resetting your password",
+  bodyHtml: null,
   senderType: "agent",
   user: { id: currentUser.id, name: currentUser.name },
   createdAt: "2026-12-28T10:00:00.000Z",

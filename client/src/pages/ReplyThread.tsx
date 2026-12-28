@@ -74,6 +74,7 @@ export default function ReplyThread({ ticketId, senderName }: ReplyThreadProps) 
               senderType={reply.senderType}
               createdAt={reply.createdAt}
               body={reply.body}
+              bodyHtml={reply.bodyHtml}
               collapsible
             />
           </li>

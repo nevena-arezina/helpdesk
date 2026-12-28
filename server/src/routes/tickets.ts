@@ -14,12 +14,13 @@ import prisma from "../db";
 // escape character itself) so they're searched for as plain text.
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
-// What the detail page gets for one ticket. bodyHtml is left out: the page
-// shows the plain-text body, so raw email HTML is never rendered.
+// What the detail page gets for one ticket. The client sanitizes bodyHtml
+// before rendering it.
 const ticketDetailSelect = {
   id: true,
   subject: true,
   body: true,
+  bodyHtml: true,
   status: true,
   category: true,
   senderName: true,

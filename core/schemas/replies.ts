@@ -12,10 +12,12 @@ export const createReplySchema = z.object({
 export type CreateReplyInput = z.infer<typeof createReplySchema>;
 
 // One message in a ticket's thread, as the API returns it. user is the agent
-// who wrote it: null for customer replies.
+// who wrote it: null for customer replies. bodyHtml is set for customer
+// replies whose email had an HTML part.
 export interface Reply {
   id: number;
   body: string;
+  bodyHtml: string | null;
   senderType: SenderType;
   user: { id: string; name: string } | null;
   createdAt: string;

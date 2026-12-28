@@ -108,7 +108,7 @@ describe("GET /api/tickets", () => {
 });
 
 describe("GET /api/tickets/:id", () => {
-  it("returns the ticket, without the email HTML", async () => {
+  it("returns the ticket, with the email HTML for the client to sanitize", async () => {
     db.ticket.findUnique.mockResolvedValue(updatedTicket);
 
     const res = await request(ticketsRouter, "GET", "/7");
@@ -118,7 +118,7 @@ describe("GET /api/tickets/:id", () => {
     const { where, select } = db.ticket.findUnique.mock.calls[0]![0];
     expect(where).toEqual({ id: 7 });
     expect(select.body).toBe(true);
-    expect(select.bodyHtml).toBeUndefined();
+    expect(select.bodyHtml).toBe(true);
   });
 
   it("returns 404 when the ticket doesn't exist", async () => {
@@ -156,7 +156,7 @@ describe("PATCH /api/tickets/:id", () => {
     );
   });
 
-  it("returns the same fields as the detail endpoint, without the email HTML", async () => {
+  it("returns the same fields as the detail endpoint", async () => {
     db.ticket.findUnique.mockResolvedValue({ id: 7 });
     db.user.findFirst.mockResolvedValue({ id: "u2" });
     db.ticket.update.mockResolvedValue(updatedTicket);
@@ -166,7 +166,7 @@ describe("PATCH /api/tickets/:id", () => {
     const { select } = db.ticket.update.mock.calls[0]![0];
     expect(select.assignedTo).toEqual({ select: { id: true, name: true } });
     expect(select.body).toBe(true);
-    expect(select.bodyHtml).toBeUndefined();
+    expect(select.bodyHtml).toBe(true);
   });
 
   it("unassigns the ticket when assignedToId is null, without looking up a user", async () => {

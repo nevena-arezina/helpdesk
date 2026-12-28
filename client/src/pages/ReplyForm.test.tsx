@@ -13,6 +13,7 @@ const mockedAxios = vi.mocked(axios, { deep: true });
 const newReply: Reply = {
   id: 1,
   body: "We've reset your account.",
+  bodyHtml: null,
   senderType: "agent",
   user: { id: "u2", name: "Jane Doe" },
   createdAt: "2025-03-01T11:00:00.000Z",

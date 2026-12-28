@@ -30,7 +30,7 @@ describe("POST /api/webhooks/inbound-email", () => {
       },
     });
     expect(db.reply.create).toHaveBeenCalledWith({
-      data: { body: "Still broken", senderType: "customer", ticketId: 7 },
+      data: { body: "Still broken", bodyHtml: null, senderType: "customer", ticketId: 7 },
     });
     expect(db.ticket.create).not.toHaveBeenCalled();
   });
@@ -64,13 +64,21 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(db.ticket.create.mock.calls[0]![0].data.subject).toBe("Cannot log in");
   });
 
-  it("keeps the email's HTML body", async () => {
+  it("keeps the email's HTML body on a new ticket", async () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
 
     await request(webhooksRouter, "POST", url, { ...email, bodyHtml: "<p>Hi</p>" });
 
     expect(db.ticket.create.mock.calls[0]![0].data.bodyHtml).toBe("<p>Hi</p>");
+  });
+
+  it("keeps the email's HTML body on a customer reply", async () => {
+    db.ticket.findFirst.mockResolvedValue({ id: 7 });
+
+    await request(webhooksRouter, "POST", url, { ...email, bodyHtml: "<p>Hi</p>" });
+
+    expect(db.reply.create.mock.calls[0]![0].data.bodyHtml).toBe("<p>Hi</p>");
   });
 
   it.each([
@@ -81,6 +89,10 @@ describe("POST /api/webhooks/inbound-email", () => {
     ["an invalid sender email", { from: "not-an-email" }],
     ["a blank sender name", { fromName: "   " }],
     ["a blank subject", { subject: "   " }],
+    ["a sender name over 255 characters", { fromName: "a".repeat(256) }],
+    ["a subject over 255 characters", { subject: "a".repeat(256) }],
+    ["a body over 1,000 characters", { body: "a".repeat(1001) }],
+    ["an HTML body over 2,000 characters", { bodyHtml: "a".repeat(2001) }],
   ])("returns 400 for %s", async (_label, overrides) => {
     const res = await request(webhooksRouter, "POST", url, { ...email, ...overrides });
 

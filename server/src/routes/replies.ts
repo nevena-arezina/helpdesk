@@ -9,6 +9,7 @@ import prisma from "../db";
 const replySelect = {
   id: true,
   body: true,
+  bodyHtml: true,
   senderType: true,
   user: { select: { id: true, name: true } },
   createdAt: true,
