@@ -77,6 +77,14 @@ describe("TicketsTable", () => {
     expect(document.querySelector("[data-slot='skeleton']")).toBeInTheDocument();
   });
 
+  it("links each subject to its ticket's detail page", async () => {
+    mockedAxios.get.mockResolvedValue(response(mockTickets));
+    renderWithQuery(<TicketsTable />);
+
+    const link = await screen.findByRole("link", { name: "Cannot log in to my account" });
+    expect(link).toHaveAttribute("href", "/tickets/3");
+  });
+
   it("shows each ticket's subject, sender, status and date after loading", async () => {
     mockedAxios.get.mockResolvedValue(response(mockTickets));
     renderWithQuery(<TicketsTable />);

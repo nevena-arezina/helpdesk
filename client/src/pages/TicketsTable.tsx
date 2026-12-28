@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   createColumnHelper,
@@ -23,7 +24,7 @@ import {
   SearchX,
 } from "lucide-react";
 import type { TicketCategory } from "core/constants/ticket-category.ts";
-import type { TicketStatus } from "core/constants/ticket-status.ts";
+import { statusVariant, type TicketStatus } from "core/constants/ticket-status.ts";
 import type { TicketListQuery, TicketListResponse } from "core/schemas/tickets.ts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -67,12 +68,6 @@ export interface Ticket {
   createdAt: string;
 }
 
-const statusVariant: Record<TicketStatus, "default" | "secondary" | "outline"> = {
-  open: "default",
-  resolved: "secondary",
-  closed: "outline",
-};
-
 // Module scope keeps these stable between renders, as TanStack Table expects.
 const features = tableFeatures({ rowSortingFeature, rowPaginationFeature });
 const column = createColumnHelper<typeof features, Ticket>();
@@ -82,7 +77,12 @@ const columns = column.columns([
   column.accessor("subject", {
     header: "Subject",
     cell: (info) => (
-      <div className="max-w-80 truncate font-medium">{info.getValue()}</div>
+      <Link
+        to={`/tickets/${info.row.original.id}`}
+        className="link block max-w-80 truncate font-medium"
+      >
+        {info.getValue()}
+      </Link>
     ),
   }),
   column.accessor("senderName", {

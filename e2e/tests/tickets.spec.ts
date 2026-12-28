@@ -244,3 +244,23 @@ test.describe("Tickets page - pagination", () => {
     await expect(page.getByText("Page 2 of 2")).toBeVisible();
   });
 });
+
+test.describe("Ticket detail page", () => {
+  test("opens a ticket from the list and returns to the list", async ({ page, request }) => {
+    const ticket = await createTicket(request, { body: `Detail body ${uid()}` });
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    // Narrow to our row so it is on page 1 despite parallel tests' tickets.
+    await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
+    await page.getByRole("link", { name: ticket.subject }).click();
+
+    await expect(page).toHaveURL(/\/tickets\/\d+$/);
+    await expect(page.getByRole("heading", { name: ticket.subject })).toBeVisible();
+    await expect(page.getByText(ticket.body)).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to tickets" }).click();
+    await expect(page).toHaveURL("/tickets");
+    await expect(page.getByRole("heading", { name: "Tickets", level: 1 })).toBeVisible();
+  });
+});
