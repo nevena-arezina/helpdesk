@@ -26,7 +26,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "VITE_API_URL=http://localhost:3001 bun run --cwd client vite --port 5174",
+      command: "VITE_API_URL=http://localhost:3001 bun run --cwd client vite --port 5174 --bypass-lock",
       url: "http://localhost:5174",
       reuseExistingServer: !process.env.CI,
     },
