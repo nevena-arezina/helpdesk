@@ -1,10 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  createColumnHelper,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
+  type SortingState,
+} from "@tanstack/react-table";
 import axios from "axios";
-import { AlertCircle, Inbox } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
 import type { TicketCategory } from "core/constants/ticket-category.ts";
 import type { TicketStatus } from "core/constants/ticket-status.ts";
+import type { TicketListQuery } from "core/schemas/tickets.ts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -28,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { formatDate } from "./UsersTable";
 
 export interface Ticket {
@@ -46,14 +57,98 @@ const statusVariant: Record<TicketStatus, "default" | "secondary" | "outline"> =
   closed: "outline",
 };
 
+// Module scope keeps these stable between renders, as TanStack Table expects.
+const features = tableFeatures({ rowSortingFeature });
+const column = createColumnHelper<typeof features, Ticket>();
+
+// Column ids match the server's sortBy values (see ticketListQuerySchema).
+const columns = column.columns([
+  column.accessor("subject", {
+    header: "Subject",
+    cell: (info) => (
+      <div className="max-w-80 truncate font-medium">{info.getValue()}</div>
+    ),
+  }),
+  column.accessor("senderName", {
+    header: "Sender",
+    cell: (info) => (
+      <>
+        <div className="truncate">{info.getValue()}</div>
+        <div className="truncate text-sm text-muted-foreground">
+          {info.row.original.senderEmail}
+        </div>
+      </>
+    ),
+  }),
+  column.accessor("status", {
+    header: "Status",
+    cell: (info) => (
+      <Badge variant={statusVariant[info.getValue()]} className="capitalize">
+        {info.getValue()}
+      </Badge>
+    ),
+  }),
+  column.accessor("category", {
+    header: "Category",
+    cell: (info) => {
+      const category = info.getValue();
+      return category ? (
+        <Badge variant="secondary" className="capitalize">
+          {category.replace(/_/g, " ")}
+        </Badge>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      );
+    },
+  }),
+  column.accessor("createdAt", {
+    header: "Created",
+    cell: (info) => (
+      <span className="text-muted-foreground">{formatDate(info.getValue())}</span>
+    ),
+  }),
+]);
+
+const emptyTickets: Ticket[] = [];
+
+// Line the first and last columns up with the card's padding.
+const edgePadding = (index: number) =>
+  cn(index === 0 && "pl-6", index === columns.length - 1 && "pr-6");
+
+const sortIcons = { asc: ArrowUp, desc: ArrowDown, false: ArrowUpDown };
+
 export default function TicketsTable() {
-  // The server returns tickets newest first.
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "createdAt", desc: true },
+  ]);
+
+  const params: TicketListQuery = {
+    sortBy: (sorting[0]?.id ?? "createdAt") as TicketListQuery["sortBy"],
+    sortOrder: sorting[0]?.desc === false ? "asc" : "desc",
+  };
+
   const { data: tickets, isLoading, error } = useQuery({
-    queryKey: ["tickets"],
+    queryKey: ["tickets", params],
     queryFn: async () => {
-      const { data } = await axios.get<{ tickets: Ticket[] }>("/api/tickets");
+      const { data } = await axios.get<{ tickets: Ticket[] }>("/api/tickets", {
+        params,
+      });
       return data.tickets;
     },
+    // Keep showing the current rows while a new sort order loads.
+    placeholderData: keepPreviousData,
+  });
+
+  // The server sorts; the table only tracks which column is sorted and how.
+  const table = useTable({
+    features,
+    columns,
+    data: tickets ?? emptyTickets,
+    state: { sorting },
+    onSortingChange: setSorting,
+    manualSorting: true,
+    enableMultiSort: false,
+    enableSortingRemoval: false,
   });
 
   if (error) {
@@ -100,13 +195,33 @@ export default function TicketsTable() {
       <CardContent className="px-0">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead className="pl-6">Subject</TableHead>
-              <TableHead>Sender</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead className="pr-6">Created</TableHead>
-            </TableRow>
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header, i) => {
+                  const sorted = header.column.getIsSorted();
+                  const SortIcon = sortIcons[sorted || "false"];
+                  return (
+                    <TableHead
+                      key={header.id}
+                      className={edgePadding(i)}
+                      aria-sort={
+                        sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
+                      }
+                    >
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2.5"
+                        onClick={header.column.getToggleSortingHandler()}
+                      >
+                        <table.FlexRender header={header} />
+                        <SortIcon className={cn(!sorted && "text-muted-foreground")} />
+                      </Button>
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            ))}
           </TableHeader>
           <TableBody>
             {isLoading
@@ -124,34 +239,13 @@ export default function TicketsTable() {
                     <TableCell className="pr-6"><Skeleton className="h-4 w-24" /></TableCell>
                   </TableRow>
                 ))
-              : tickets?.map((ticket) => (
-                  <TableRow key={ticket.id}>
-                    <TableCell className="max-w-80 truncate pl-6 font-medium">
-                      {ticket.subject}
-                    </TableCell>
-                    <TableCell>
-                      <div className="truncate">{ticket.senderName}</div>
-                      <div className="truncate text-sm text-muted-foreground">
-                        {ticket.senderEmail}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusVariant[ticket.status]} className="capitalize">
-                        {ticket.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {ticket.category ? (
-                        <Badge variant="secondary" className="capitalize">
-                          {ticket.category.replace(/_/g, " ")}
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="pr-6 text-muted-foreground">
-                      {formatDate(ticket.createdAt)}
-                    </TableCell>
+              : table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getAllCells().map((cell, i) => (
+                      <TableCell key={cell.id} className={edgePadding(i)}>
+                        <table.FlexRender cell={cell} />
+                      </TableCell>
+                    ))}
                   </TableRow>
                 ))}
           </TableBody>

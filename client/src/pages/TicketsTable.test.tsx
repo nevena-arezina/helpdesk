@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import { renderWithQuery } from "@/test/render";
+import type { TicketListQuery } from "core/schemas/tickets.ts";
 import TicketsTable, { type Ticket } from "./TicketsTable";
 import { formatDate } from "./UsersTable";
 
@@ -46,12 +48,15 @@ beforeEach(() => {
 });
 
 describe("TicketsTable", () => {
-  it("fetches tickets from /api/tickets", async () => {
+  it("fetches tickets newest first by default", async () => {
     mockedAxios.get.mockResolvedValue({ data: { tickets: mockTickets } });
     renderWithQuery(<TicketsTable />);
 
     await screen.findByText("Cannot log in to my account");
-    expect(mockedAxios.get).toHaveBeenCalledWith("/api/tickets");
+    expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    expect(mockedAxios.get).toHaveBeenCalledWith("/api/tickets", {
+      params: { sortBy: "createdAt", sortOrder: "desc" },
+    });
   });
 
   it("shows the column headers and skeleton rows while loading", () => {
@@ -61,6 +66,7 @@ describe("TicketsTable", () => {
     expect(screen.getByText("All tickets")).toBeInTheDocument();
     for (const name of ["Subject", "Sender", "Status", "Category", "Created"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getAllByRole("row")).toHaveLength(6); // header + 5 skeleton rows
     expect(document.querySelector("[data-slot='skeleton']")).toBeInTheDocument();
@@ -143,5 +149,89 @@ describe("TicketsTable", () => {
 
     expect(await screen.findByText("Failed to fetch tickets")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  describe("sorting", () => {
+    const lastParams = () =>
+      mockedAxios.get.mock.lastCall?.[1]?.params as TicketListQuery | undefined;
+    const header = (name: string) => screen.getByRole("columnheader", { name });
+
+    async function renderLoaded() {
+      mockedAxios.get.mockResolvedValue({ data: { tickets: mockTickets } });
+      renderWithQuery(<TicketsTable />);
+      await screen.findByText("Cannot log in to my account");
+      return userEvent.setup();
+    }
+
+    it("marks Created as sorted descending by default", async () => {
+      await renderLoaded();
+
+      expect(header("Created")).toHaveAttribute("aria-sort", "descending");
+      for (const name of ["Subject", "Sender", "Status", "Category"]) {
+        expect(header(name)).not.toHaveAttribute("aria-sort");
+      }
+    });
+
+    it.each([
+      ["Subject", "subject"],
+      ["Sender", "senderName"],
+      ["Status", "status"],
+      ["Category", "category"],
+    ])("asks the server to sort by %s when its header is clicked", async (name, sortBy) => {
+      const user = await renderLoaded();
+      await user.click(screen.getByRole("button", { name }));
+
+      await waitFor(() => expect(lastParams()?.sortBy).toBe(sortBy));
+      expect(header(name)).toHaveAttribute("aria-sort", lastParams()!.sortOrder === "asc" ? "ascending" : "descending");
+      expect(header("Created")).not.toHaveAttribute("aria-sort");
+    });
+
+    it("flips the direction when the same header is clicked again", async () => {
+      const user = await renderLoaded();
+      await user.click(screen.getByRole("button", { name: "Subject" }));
+      await waitFor(() => expect(lastParams()).toEqual({ sortBy: "subject", sortOrder: "asc" }));
+      expect(header("Subject")).toHaveAttribute("aria-sort", "ascending");
+
+      await user.click(screen.getByRole("button", { name: "Subject" }));
+      await waitFor(() => expect(lastParams()).toEqual({ sortBy: "subject", sortOrder: "desc" }));
+      expect(header("Subject")).toHaveAttribute("aria-sort", "descending");
+
+      // A third click goes back to ascending rather than clearing the sort.
+      await user.click(screen.getByRole("button", { name: "Subject" }));
+      await waitFor(() => expect(lastParams()).toEqual({ sortBy: "subject", sortOrder: "asc" }));
+    });
+
+    it("switches Created to oldest first when clicked", async () => {
+      const user = await renderLoaded();
+      await user.click(screen.getByRole("button", { name: "Created" }));
+
+      await waitFor(() => expect(lastParams()).toEqual({ sortBy: "createdAt", sortOrder: "asc" }));
+      expect(header("Created")).toHaveAttribute("aria-sort", "ascending");
+    });
+
+    it("shows rows in the order the server returns them", async () => {
+      const user = await renderLoaded();
+      mockedAxios.get.mockResolvedValue({ data: { tickets: [...mockTickets].reverse() } });
+      await user.click(screen.getByRole("button", { name: "Created" }));
+
+      await waitFor(() => {
+        const [, ...rows] = screen.getAllByRole("row");
+        expect(rows.map((row) => within(row).getAllByRole("cell")[0]!.textContent)).toEqual([
+          "How do I reset my password?",
+          "Refund for order #123",
+          "Cannot log in to my account",
+        ]);
+      });
+    });
+
+    it("keeps the current rows on screen while the new order loads", async () => {
+      const user = await renderLoaded();
+      mockedAxios.get.mockReturnValue(new Promise(() => {}));
+      await user.click(screen.getByRole("button", { name: "Subject" }));
+
+      await waitFor(() => expect(lastParams()?.sortBy).toBe("subject"));
+      expect(screen.getByText("Cannot log in to my account")).toBeInTheDocument();
+      expect(document.querySelector("[data-slot='skeleton']")).not.toBeInTheDocument();
+    });
   });
 });

@@ -78,3 +78,38 @@ test.describe("Tickets page - webhook integration", () => {
     expect(newerIdx).toBeLessThan(olderIdx);
   });
 });
+
+test.describe("Tickets page - server-side sorting", () => {
+  test("sorts rows by subject ascending then descending via the header", async ({ page, request }) => {
+    // Shared unique prefix isolates our rows from other parallel tests' tickets.
+    const prefix = uid();
+    // Created in non-alphabetical order so the default (newest first) differs from both sorts.
+    for (const name of ["Charlie", "Alpha", "Bravo"]) {
+      await createTicket(request, { subject: `${prefix} ${name}` });
+    }
+
+    await loginAsAgent(page);
+    await page.goto("/tickets");
+    const ours = page.getByRole("row").filter({ hasText: prefix });
+    await expect(ours).toHaveCount(3);
+
+    const names = async () =>
+      (await ours.allInnerTexts()).map((t) => /Alpha|Bravo|Charlie/.exec(t)![0]);
+
+    const subjectHeader = page.getByRole("columnheader", { name: "Subject" });
+    await page.getByRole("button", { name: "Subject" }).click();
+    await expect(subjectHeader).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(names).toEqual(["Alpha", "Bravo", "Charlie"]);
+
+    await page.getByRole("button", { name: "Subject" }).click();
+    await expect(subjectHeader).toHaveAttribute("aria-sort", "descending");
+    await expect.poll(names).toEqual(["Charlie", "Bravo", "Alpha"]);
+  });
+
+  test("rejects an invalid sortBy with 400 for a signed-in user", async ({ page }) => {
+    await loginAsAgent(page);
+    const res = await page.request.get("/api/tickets?sortBy=bogus");
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toHaveProperty("error");
+  });
+});

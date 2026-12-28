@@ -9,3 +9,20 @@ export const inboundEmailSchema = z.object({
 });
 
 export type InboundEmailInput = z.infer<typeof inboundEmailSchema>;
+
+export const ticketSortFields = [
+  "subject",
+  "senderName",
+  "status",
+  "category",
+  "createdAt",
+] as const;
+
+export type TicketSortField = (typeof ticketSortFields)[number];
+
+export const ticketListQuerySchema = z.object({
+  sortBy: z.enum(ticketSortFields).default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export type TicketListQuery = z.infer<typeof ticketListQuerySchema>;
