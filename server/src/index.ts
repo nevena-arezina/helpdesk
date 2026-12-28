@@ -6,6 +6,7 @@ import { toNodeHandler } from "better-auth/node";
 import prisma from "./db";
 import { auth } from "./lib/auth";
 import { requireAuth } from "./middleware/require-auth";
+import { requireAdmin } from "./middleware/require-admin";
 
 if (!process.env.BETTER_AUTH_SECRET) {
   throw new Error("BETTER_AUTH_SECRET environment variable is required");
@@ -50,6 +51,14 @@ app.get("/api/health", async (_req, res) => {
 app.get("/api/me", requireAuth, (req, res) => {
   const { id, name, email, role } = req.user;
   res.json({ user: { id, name, email, role } });
+});
+
+app.get("/api/users", requireAuth, requireAdmin, async (_req, res) => {
+  const users = await prisma.user.findMany({
+    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  res.json({ users });
 });
 
 app.listen(port, () => {
