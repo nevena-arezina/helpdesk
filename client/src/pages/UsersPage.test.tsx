@@ -36,6 +36,48 @@ describe("UsersPage", () => {
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
   });
 
+  it("hides the dialog when Escape is pressed", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    await user.click(screen.getByRole("button", { name: "New User" }));
+    await screen.findByRole("dialog", { name: "Create User" });
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("hides the dialog when clicking outside it", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    await user.click(screen.getByRole("button", { name: "New User" }));
+    await screen.findByRole("dialog", { name: "Create User" });
+
+    // The backdrop covers everything outside the dialog.
+    const backdrop = document.querySelector<HTMLElement>("[data-slot='dialog-overlay']");
+    expect(backdrop).toBeInTheDocument();
+    await user.click(backdrop!);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("stays open when clicking inside the dialog", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    await user.click(screen.getByRole("button", { name: "New User" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create User" });
+
+    await user.click(screen.getByText("Create User", { selector: "h2" }));
+    await user.click(screen.getByLabelText("Name"));
+
+    expect(dialog).toBeInTheDocument();
+  });
+
   it("closes the dialog and refetches users after a user is created", async () => {
     mockedAxios.post.mockResolvedValue({ data: { user: { id: "3" } } });
     const user = userEvent.setup();

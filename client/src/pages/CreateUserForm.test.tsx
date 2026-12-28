@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
@@ -119,5 +120,114 @@ describe("CreateUserForm", () => {
     await submit(user);
 
     expect(await screen.findByText("Failed to create user")).toBeInTheDocument();
+  });
+
+  it("sends trimmed values to the API", async () => {
+    mockedAxios.post.mockResolvedValue({ data: { user: { id: "3" } } });
+    const { user, onSuccess } = renderForm();
+    await fillForm(user, {
+      name: "  Carol Agent  ",
+      email: validInput.email,
+      password: "  password123  ",
+    });
+    await submit(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(mockedAxios.post).toHaveBeenCalledWith("/api/users", validInput);
+  });
+
+  it("accepts a name of exactly 3 characters and a password of exactly 8", async () => {
+    mockedAxios.post.mockResolvedValue({ data: { user: { id: "3" } } });
+    const { user, onSuccess } = renderForm();
+    await fillForm(user, { name: "Bob", email: validInput.email, password: "12345678" });
+    await submit(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(mockedAxios.post).toHaveBeenCalledWith("/api/users", {
+      name: "Bob",
+      email: validInput.email,
+      password: "12345678",
+    });
+  });
+
+  it("only flags the fields that are invalid", async () => {
+    const { user } = renderForm();
+    await fillForm(user, { ...validInput, email: "not-an-email" });
+    await submit(user);
+
+    expect(await screen.findByText("Invalid email address")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText("Name must be at least 3 characters")).not.toBeInTheDocument();
+    expect(screen.queryByText("Password must be at least 8 characters")).not.toBeInTheDocument();
+  });
+
+  it("clears a field's error once it is corrected", async () => {
+    const { user } = renderForm();
+    await fillForm(user, { ...validInput, name: "Al" });
+    await submit(user);
+    expect(await screen.findByText("Name must be at least 3 characters")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Name"), "ice");
+
+    await waitFor(() =>
+      expect(screen.queryByText("Name must be at least 3 characters")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("submits when Enter is pressed in a field", async () => {
+    mockedAxios.post.mockResolvedValue({ data: { user: { id: "3" } } });
+    const { user, onSuccess } = renderForm();
+    await fillForm(user);
+    await user.type(screen.getByLabelText("Password"), "{Enter}");
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the users list before calling onSuccess", async () => {
+    mockedAxios.post.mockResolvedValue({ data: { user: { id: "3" } } });
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const onSuccess = vi.fn(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["users"] });
+    });
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CreateUserForm onSuccess={onSuccess} />
+      </QueryClientProvider>,
+    );
+    await fillForm(user);
+    await submit(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["users"] });
+  });
+
+  it("can be resubmitted after a server error, which then clears", async () => {
+    mockedAxios.post
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 409, data: { error: "Email already exists" } },
+      })
+      .mockResolvedValueOnce({ data: { user: { id: "3" } } });
+    const { user, onSuccess } = renderForm();
+    await fillForm(user);
+    await submit(user);
+    expect(await screen.findByText("Email already exists")).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("Email"));
+    await user.type(screen.getByLabelText("Email"), "carol2@example.com");
+    await submit(user);
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Email already exists")).not.toBeInTheDocument();
+    expect(mockedAxios.post).toHaveBeenLastCalledWith("/api/users", {
+      ...validInput,
+      email: "carol2@example.com",
+    });
   });
 });
