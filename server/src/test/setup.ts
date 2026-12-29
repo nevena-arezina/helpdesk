@@ -1,5 +1,5 @@
 // Preloaded before every test file (bunfig.toml). Route tests never touch a
-// real database or Better Auth: both are swapped for mocks here, once, because
+// real database, Better Auth or the AI model: all are swapped for mocks here, once, because
 // mock.module overrides last for the whole test run.
 import { afterEach, mock } from "bun:test";
 import type { RequestHandler } from "express";
@@ -36,9 +36,14 @@ const requireAuth: RequestHandler = (req, _res, next) => {
 };
 mock.module("../middleware/require-auth", () => ({ requireAuth }));
 
+// Calls to the language model. Tests set what the model "returns".
+export const ai = { polishReply: fn() };
+mock.module("../lib/ai", () => ai);
+
 afterEach(() => {
   for (const model of [db.user, db.ticket, db.reply, db.session, db.account]) {
     for (const method of Object.values(model)) method.mockReset();
   }
   db.$transaction.mockClear();
+  ai.polishReply.mockReset();
 });

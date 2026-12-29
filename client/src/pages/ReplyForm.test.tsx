@@ -21,6 +21,7 @@ const newReply: Reply = {
 
 const textbox = () => screen.getByRole("textbox", { name: "Reply to Alice Smith" });
 const sendButton = () => screen.getByRole("button", { name: "Send Reply" });
+const polishButton = () => screen.getByRole("button", { name: "Polish" });
 
 function renderForm() {
   const user = userEvent.setup();
@@ -71,15 +72,31 @@ describe("ReplyForm", () => {
   it.each([
     ["an empty reply", ""],
     ["a reply of only whitespace", "   "],
-  ])("doesn't send %s", async (_label, text) => {
+  ])("disables Send for %s", async (_label, text) => {
     const user = renderForm();
 
     if (text) await user.type(textbox(), text);
-    await user.click(sendButton());
+
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("doesn't send an empty reply with Ctrl+Enter", async () => {
+    const user = renderForm();
+
+    await user.click(textbox());
+    await user.keyboard("{Control>}{Enter}{/Control}");
 
     expect(await screen.findByText("Reply is required")).toBeInTheDocument();
     expect(textbox()).toHaveAttribute("aria-invalid", "true");
     expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("enables Send once there is a reply", async () => {
+    const user = renderForm();
+
+    await user.type(textbox(), "Hello");
+
+    expect(sendButton()).toBeEnabled();
   });
 
   it("sends the reply with Ctrl+Enter", async () => {
@@ -126,5 +143,55 @@ describe("ReplyForm", () => {
     await user.click(sendButton());
 
     expect(await screen.findByText("Failed to send reply")).toBeInTheDocument();
+  });
+
+  describe("Polish", () => {
+    it("is disabled until there is a draft", async () => {
+      const user = renderForm();
+      expect(polishButton()).toBeDisabled();
+
+      await user.type(textbox(), "   ");
+      expect(polishButton()).toBeDisabled();
+
+      await user.type(textbox(), "hi");
+      expect(polishButton()).toBeEnabled();
+    });
+
+    it("replaces the draft with the polished text without sending it", async () => {
+      mockedAxios.post.mockResolvedValue({ data: { body: "Hi Alice, please reset your password." } });
+      const user = renderForm();
+
+      await user.type(textbox(), "reset ur pw");
+      await user.click(polishButton());
+
+      await waitFor(() => expect(textbox()).toHaveValue("Hi Alice, please reset your password."));
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      expect(mockedAxios.post).toHaveBeenCalledWith("/api/tickets/7/replies/polish", {
+        body: "reset ur pw",
+      });
+    });
+
+    it("locks the draft and both buttons while polishing", async () => {
+      mockedAxios.post.mockReturnValue(new Promise(() => {}));
+      const user = renderForm();
+
+      await user.type(textbox(), "reset ur pw");
+      await user.click(polishButton());
+
+      expect(await screen.findByRole("button", { name: "Polishing..." })).toBeDisabled();
+      expect(sendButton()).toBeDisabled();
+      expect(textbox()).toHaveAttribute("readonly");
+    });
+
+    it("shows an error and keeps the draft when polishing fails", async () => {
+      mockedAxios.post.mockRejectedValue(new Error("Network Error"));
+      const user = renderForm();
+
+      await user.type(textbox(), "reset ur pw");
+      await user.click(polishButton());
+
+      expect(await screen.findByText("Failed to polish reply")).toBeInTheDocument();
+      expect(textbox()).toHaveValue("reset ur pw");
+    });
   });
 });

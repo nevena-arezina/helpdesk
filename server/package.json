@@ -19,8 +19,10 @@
     "typescript": "^7"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.129",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "ai": "^7.1.22",
     "better-auth": "^1.7.32",
     "core": "workspace:*",
     "cors": "^2.8.6",

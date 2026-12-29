@@ -11,6 +11,12 @@ export const createReplySchema = z.object({
 
 export type CreateReplyInput = z.infer<typeof createReplySchema>;
 
+// POST /api/tickets/:ticketId/replies/polish takes a draft shaped like
+// CreateReplyInput and returns the AI-improved text. Nothing is saved.
+export interface PolishedReply {
+  body: string;
+}
+
 // One message in a ticket's thread, as the API returns it. user is the agent
 // who wrote it: null for customer replies. bodyHtml is set for customer
 // replies whose email had an HTML part.

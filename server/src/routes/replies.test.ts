@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Router } from "express";
-import { currentUser, db } from "../test/setup";
+import { ai, currentUser, db } from "../test/setup";
 import { request } from "../test/request";
 import repliesRouter from "./replies";
 
@@ -108,5 +108,56 @@ describe("POST /api/tickets/:ticketId/replies", () => {
 
     expect(res.status).toBe(400);
     expect(db.reply.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/tickets/:ticketId/replies/polish", () => {
+  it("returns the polished draft without saving a reply", async () => {
+    db.ticket.findUnique.mockResolvedValue({ subject: "Can't log in", senderName: "Alice" });
+    ai.polishReply.mockResolvedValue("Hi Alice, please try resetting your password.");
+
+    const res = await request(app, "POST", "/7/replies/polish", { body: "  try reset pw \n" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ body: "Hi Alice, please try resetting your password." });
+    expect(ai.polishReply).toHaveBeenCalledWith({
+      draft: "try reset pw",
+      subject: "Can't log in",
+      customerName: "Alice",
+      agentName: currentUser.name,
+    });
+    expect(db.reply.create).not.toHaveBeenCalled();
+  });
+
+  it("returns 502 when the model returns nothing", async () => {
+    db.ticket.findUnique.mockResolvedValue({ subject: "Can't log in", senderName: "Alice" });
+    ai.polishReply.mockResolvedValue("");
+
+    const res = await request(app, "POST", "/7/replies/polish", { body: "try reset pw" });
+
+    expect(res.status).toBe(502);
+  });
+
+  it("rejects a blank draft with 400", async () => {
+    const res = await request(app, "POST", "/7/replies/polish", { body: "   " });
+
+    expect(res.status).toBe(400);
+    expect(ai.polishReply).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a ticket that doesn't exist", async () => {
+    db.ticket.findUnique.mockResolvedValue(null);
+
+    const res = await request(app, "POST", "/7/replies/polish", { body: "Hi" });
+
+    expect(res.status).toBe(404);
+    expect(ai.polishReply).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid ticket id with 400", async () => {
+    const res = await request(app, "POST", "/abc/replies/polish", { body: "Hi" });
+
+    expect(res.status).toBe(400);
+    expect(ai.polishReply).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,14 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { createReplySchema, type CreateReplyInput, type Reply } from "core/schemas/replies.ts";
+import { Sparkles } from "lucide-react";
+import {
+  createReplySchema,
+  type CreateReplyInput,
+  type PolishedReply,
+  type Reply,
+} from "core/schemas/replies.ts";
 import ErrorAlert from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,12 +26,12 @@ interface ReplyFormProps {
 export default function ReplyForm({ ticketId, senderName }: ReplyFormProps) {
   const queryClient = useQueryClient();
 
-  const { control, handleSubmit, reset } = useForm<CreateReplyInput>({
+  const { control, handleSubmit, reset, getValues, setValue } = useForm<CreateReplyInput>({
     resolver: zodResolver(createReplySchema),
     defaultValues: { body: "" },
   });
 
-  const mutation = useMutation({
+  const sendMutation = useMutation({
     mutationFn: async (payload: CreateReplyInput) => {
       const { data } = await axios.post<Reply>(`/api/tickets/${ticketId}/replies`, payload);
       return data;
@@ -40,15 +46,29 @@ export default function ReplyForm({ ticketId, senderName }: ReplyFormProps) {
     },
   });
 
+  const polishMutation = useMutation({
+    mutationFn: async (payload: CreateReplyInput) => {
+      const { data } = await axios.post<PolishedReply>(
+        `/api/tickets/${ticketId}/replies/polish`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: ({ body }) => setValue("body", body, { shouldDirty: true }),
+  });
+
+  const hasDraft = useWatch({ control, name: "body" }).trim() !== "";
+
   const submit = handleSubmit((data) => {
-    if (!mutation.isPending) mutation.mutate(data);
+    if (!sendMutation.isPending && !polishMutation.isPending) sendMutation.mutate(data);
   });
 
   return (
     <Card>
       <CardContent>
         <form onSubmit={submit} noValidate className="space-y-3">
-          <ErrorAlert error={mutation.error} fallback="Failed to send reply" />
+          <ErrorAlert error={sendMutation.error} fallback="Failed to send reply" />
+          <ErrorAlert error={polishMutation.error} fallback="Failed to polish reply" />
           <Controller
             name="body"
             control={control}
@@ -59,6 +79,8 @@ export default function ReplyForm({ ticketId, senderName }: ReplyFormProps) {
                   {...field}
                   id="reply-body"
                   aria-invalid={fieldState.invalid}
+                  // The polished text replaces the draft, so don't let the agent type meanwhile.
+                  readOnly={polishMutation.isPending}
                   placeholder="Type your reply..."
                   className="max-h-96 min-h-24 resize-none"
                   onKeyDown={(event) => {
@@ -77,8 +99,17 @@ export default function ReplyForm({ ticketId, senderName }: ReplyFormProps) {
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {isMac ? "⌘" : "Ctrl"} + Enter to send
             </span>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Sending..." : "Send Reply"}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!hasDraft || polishMutation.isPending || sendMutation.isPending}
+              onClick={() => polishMutation.mutate({ body: getValues("body") })}
+            >
+              <Sparkles />
+              {polishMutation.isPending ? "Polishing..." : "Polish"}
+            </Button>
+            <Button type="submit" disabled={!hasDraft || sendMutation.isPending || polishMutation.isPending}>
+              {sendMutation.isPending ? "Sending..." : "Send Reply"}
             </Button>
           </div>
         </form>
