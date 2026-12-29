@@ -20,7 +20,7 @@ const model = new MockLanguageModelV4({
 const anthropic = mock((_modelId: string) => model);
 mock.module("@ai-sdk/anthropic", () => ({ anthropic }));
 
-const { polishReply, summarizeTicket } = await import("./ai");
+const { classifyTicket, polishReply, summarizeTicket } = await import("./ai");
 
 const context = {
   draft: "thx for waiting, refund sent",
@@ -156,5 +156,48 @@ describe("summarizeTicket", () => {
         },
       ],
     });
+  });
+});
+
+describe("classifyTicket", () => {
+  const ticket = { subject: "Charged twice", body: "  Please refund the second charge.\n" };
+
+  it("returns the category the model picks", async () => {
+    modelReply = JSON.stringify({ result: "refund_request" });
+
+    expect(await classifyTicket(ticket)).toBe("refund_request");
+  });
+
+  it("sends the subject and body, the categories and the classifying instructions", async () => {
+    modelReply = JSON.stringify({ result: "refund_request" });
+
+    await classifyTicket(ticket);
+
+    const [call] = model.doGenerateCalls;
+    const [system, user] = call!.prompt;
+    expect(system!.role).toBe("system");
+    expect(system!.content).toContain("classify support tickets");
+    expect(system!.content).toContain("- general_question: General question");
+    expect(system!.content).toContain("- technical_question: Technical question");
+    expect(system!.content).toContain("- refund_request: Refund request");
+    expect(user).toEqual({
+      role: "user",
+      content: [{ type: "text", text: "Subject: Charged twice\n\nPlease refund the second charge." }],
+    });
+    // Asks for one of the categories, not free text.
+    expect(call!.responseFormat).toMatchObject({
+      type: "json",
+      schema: {
+        properties: {
+          result: { enum: ["general_question", "technical_question", "refund_request"] },
+        },
+      },
+    });
+  });
+
+  it("throws when the model answers with something other than a category", async () => {
+    modelReply = JSON.stringify({ result: "complaint" });
+
+    await expect(classifyTicket(ticket)).rejects.toThrow();
   });
 });

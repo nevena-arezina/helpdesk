@@ -1,6 +1,7 @@
 import { anthropic } from "@ai-sdk/anthropic";
-import { generateText } from "ai";
+import { generateText, Output } from "ai";
 import { senderTypeLabel, type SenderType } from "core/constants/sender-type.ts";
+import { categoryLabel, ticketCategories } from "core/constants/ticket-category.ts";
 
 // Reads ANTHROPIC_API_KEY from the environment.
 const model = anthropic("claude-haiku-5-5");
@@ -70,4 +71,27 @@ export async function summarizeTicket({ subject, messages }: SummarizeTicketCont
     prompt: `Ticket subject: ${subject}\n\nConversation:\n\n${conversation}`,
   });
   return text.trim();
+}
+
+const classifyInstructions = `You classify support tickets by what the customer is asking for.
+Pick exactly one category:
+${ticketCategories.map((category) => `- ${category}: ${categoryLabel[category]}`).join("\n")}
+Use refund_request when the customer wants their money back, even if they also describe a problem.
+Use technical_question for problems with or how-to questions about using the product.
+Use general_question for anything else, such as billing, account or policy questions.`;
+
+interface ClassifyTicketContext {
+  subject: string;
+  body: string;
+}
+
+/** Returns the ticket's category. Throws if the model doesn't answer with one of them. */
+export async function classifyTicket({ subject, body }: ClassifyTicketContext) {
+  const { output } = await generateText({
+    model,
+    instructions: classifyInstructions,
+    output: Output.choice({ options: [...ticketCategories] }),
+    prompt: `Subject: ${subject}\n\n${body.trim()}`,
+  });
+  return output;
 }

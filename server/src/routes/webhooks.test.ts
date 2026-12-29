@@ -1,7 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { db } from "../test/setup";
 import { request } from "../test/request";
-import webhooksRouter from "./webhooks";
+
+// The route never calls the model: classify-ticket has its own tests.
+const classifyTicketInBackground = mock<(...args: any[]) => void>();
+mock.module("../lib/classify-ticket", () => ({ classifyTicketInBackground }));
+beforeEach(() => classifyTicketInBackground.mockReset());
+
+const { default: webhooksRouter } = await import("./webhooks");
 
 // WEBHOOK_SECRET comes from .env.test.
 const url = `/inbound-email?secret=${process.env.WEBHOOK_SECRET}`;
@@ -33,6 +39,7 @@ describe("POST /api/webhooks/inbound-email", () => {
       data: { body: "Still broken", bodyHtml: null, senderType: "customer", ticketId: 7 },
     });
     expect(db.ticket.create).not.toHaveBeenCalled();
+    expect(classifyTicketInBackground).not.toHaveBeenCalled();
   });
 
   it("creates a ticket, without the reply prefixes, when no open ticket matches", async () => {
@@ -53,6 +60,16 @@ describe("POST /api/webhooks/inbound-email", () => {
       },
     });
     expect(db.reply.create).not.toHaveBeenCalled();
+  });
+
+  it("classifies the new ticket in the background", async () => {
+    const ticket = { id: 8, subject: "Cannot log in", body: "Still broken" };
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue(ticket);
+
+    await request(webhooksRouter, "POST", url, email);
+
+    expect(classifyTicketInBackground).toHaveBeenCalledWith(ticket);
   });
 
   it.each(["RE: ", "Fwd: ", "re: fwd: Re: "])("strips a %p prefix from the subject", async (prefix) => {
@@ -98,6 +115,7 @@ describe("POST /api/webhooks/inbound-email", () => {
 
     expect(res.status).toBe(400);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();
+    expect(classifyTicketInBackground).not.toHaveBeenCalled();
   });
 
   it("returns 401 for a wrong secret", async () => {
