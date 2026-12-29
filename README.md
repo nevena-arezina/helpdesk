@@ -107,17 +107,24 @@ The app is configured for single-service deployment on Railway. The Express serv
 2. **Run locally with Docker**
 
    ```bash
-   docker run -p 3000:3000 --env-file server/.env -e NODE_ENV=production helpdesk
+   docker run -p 3000:3000 --env-file server/.env.docker helpdesk
    ```
+
+   `server/.env.docker` holds the same variables as `server/.env`, with two differences: values have no quotes (Docker's `--env-file` keeps them as part of the value), and `DATABASE_URL` uses `host.docker.internal` instead of `localhost` (inside the container, `localhost` is the container itself). Like any `.env` file, it's ignored by git.
 
 3. **Deploy to Railway**
 
    - Create a new project and link this repo
    - Add a PostgreSQL database
-   - Set the required environment variables (see `server/.env.example`)
-   - After the first deploy, seed the database:
+   - Set the required environment variables (see below); reference the database with `DATABASE_URL=${{Postgres.DATABASE_URL}}`
+   - Generate a public domain for the service, then set `BETTER_AUTH_URL` and `TRUSTED_ORIGINS` to it
+   - Migrations run automatically on every deploy (`prisma migrate deploy`)
+   - After the first deploy, seed the users from your machine. Use the Postgres service's `DATABASE_PUBLIC_URL`, because the app's `DATABASE_URL` only works inside Railway's private network. Values set on the command line take precedence over `server/.env`:
      ```bash
-     railway run -- bun run --cwd server prisma db seed
+     DATABASE_URL="<DATABASE_PUBLIC_URL>" \
+     SEED_ADMIN_EMAIL="..." SEED_ADMIN_PASSWORD="..." \
+     SEED_AGENT_EMAIL="..." SEED_AGENT_PASSWORD="..." \
+     bun run --cwd server prisma db seed
      ```
 
 ### Required Environment Variables (Production)
@@ -129,12 +136,7 @@ The app is configured for single-service deployment on Railway. The Express serv
 | `BETTER_AUTH_URL` | App URL (e.g. `https://yourapp.up.railway.app`) |
 | `TRUSTED_ORIGINS` | Same as `BETTER_AUTH_URL` |
 | `WEBHOOK_SECRET` | For inbound email webhook verification |
-| `OPENAI_API_KEY` | OpenAI API key for AI features |
-| `ANTHROPIC_API_KEY` | Anthropic API key for polishing replies and summarizing tickets |
-| `SENDGRID_API_KEY` | SendGrid API key for outbound email |
-| `SENDGRID_FROM_EMAIL` | Verified sender email address |
-| `SEED_ADMIN_EMAIL` | Initial admin user email |
-| `SEED_ADMIN_PASSWORD` | Initial admin user password |
+| `ANTHROPIC_API_KEY` | Anthropic API key for the AI features (polishing, summarizing, classifying, auto-resolving) |
 
 Optional: `SENTRY_DSN`, `SENTRY_ENVIRONMENT`
 
