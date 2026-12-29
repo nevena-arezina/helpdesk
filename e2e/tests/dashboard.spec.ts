@@ -11,7 +11,12 @@ const headers = { "x-webhook-secret": "test-webhook-secret" };
 test("dashboard counts a ticket resolved by the AI", async ({ page, request }) => {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const res = await request.post("http://localhost:3001/api/webhooks/inbound-email", {
-    data: { from: `dash-${id}@example.com`, fromName: "Dash Sender", subject: `Dashboard ${id}`, body: "Please help." },
+    multipart: {
+      to: "support@example.com",
+      from: `Dash Sender <dash-${id}@example.com>`,
+      subject: `Dashboard ${id}`,
+      text: "Please help.",
+    },
     headers,
   });
   expect(res.status()).toBe(201);

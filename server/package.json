@@ -22,6 +22,8 @@
     "@ai-sdk/anthropic": "^4.0.129",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sendgrid/inbound-mail-parser": "^8.0.0",
+    "@types/multer": "^2.3.0",
     "ai": "^7.1.22",
     "better-auth": "^1.7.32",
     "core": "workspace:*",
@@ -30,6 +32,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
+    "multer": "^2.5.0",
     "pg-boss": "^12.43.0",
     "zod": "^4.6.7"
   }

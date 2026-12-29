@@ -13,6 +13,17 @@ function uid() {
   return `${Date.now()}-${process.pid}-${counter++}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// Maps our email shape to SendGrid Inbound Parse's multipart form fields.
+function toSendGridForm({ from, fromName, subject, body, bodyHtml }: InboundEmailInput) {
+  return {
+    to: "support@example.com",
+    from: `${fromName} <${from}>`,
+    subject,
+    text: body,
+    ...(bodyHtml ? { html: bodyHtml } : {}),
+  };
+}
+
 async function createTicket(request: APIRequestContext, overrides: Partial<InboundEmailInput> = {}) {
   const id = uid();
   const data: InboundEmailInput = {
@@ -22,7 +33,7 @@ async function createTicket(request: APIRequestContext, overrides: Partial<Inbou
     body: "Hello, I need help.",
     ...overrides,
   };
-  const res = await request.post(ENDPOINT, { data, headers });
+  const res = await request.post(ENDPOINT, { multipart: toSendGridForm(data), headers });
   expect(res.status()).toBe(201);
   const { ticket } = await res.json();
   return { ...data, id: ticket.id as number };
@@ -101,7 +112,7 @@ test("a follow-up email to the webhook appears as a customer reply", async ({ pa
   const { id, ...email } = await createTicket(request, { fromName: "Follow-up Fiona" });
   const followUp = `Customer follow-up ${uid()}`;
   const res = await request.post(ENDPOINT, {
-    data: { ...email, subject: `Re: ${email.subject}`, body: followUp },
+    multipart: toSendGridForm({ ...email, subject: `Re: ${email.subject}`, body: followUp }),
     headers,
   });
   expect(res.status()).toBe(200);

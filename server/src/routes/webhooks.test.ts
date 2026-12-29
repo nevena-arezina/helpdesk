@@ -19,19 +19,30 @@ const { default: webhooksRouter } = await import("./webhooks");
 // WEBHOOK_SECRET comes from .env.test.
 const url = `/inbound-email?secret=${process.env.WEBHOOK_SECRET}`;
 
-const email = {
-  from: "alice@example.com",
-  fromName: "Alice Smith",
+// The fields SendGrid Inbound Parse posts, as a multipart form.
+type Email = { from?: string; subject?: string; text?: string; html?: string };
+
+const email: Email = {
+  from: "Alice Smith <alice@example.com>",
   subject: "Re: Fwd: Cannot log in",
-  body: "Still broken",
+  text: "Still broken",
 };
+
+function form(fields: Email = email): FormData {
+  const data = new FormData();
+  data.set("to", "support@example.com");
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) data.set(key, value);
+  }
+  return data;
+}
 
 describe("POST /api/webhooks/inbound-email", () => {
   it("adds a reply from the same sender to their open ticket", async () => {
     const existing = { id: 7, subject: "Cannot log in" };
     db.ticket.findFirst.mockResolvedValue(existing);
 
-    const res = await request(webhooksRouter, "POST", url, email);
+    const res = await request(webhooksRouter, "POST", url, form());
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ticket: existing });
@@ -55,7 +66,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
 
-    const res = await request(webhooksRouter, "POST", url, email);
+    const res = await request(webhooksRouter, "POST", url, form());
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ ticket: { id: 8 } });
@@ -77,7 +88,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue(ticket);
 
-    await request(webhooksRouter, "POST", url, email);
+    await request(webhooksRouter, "POST", url, form());
 
     expect(sendClassifyJob).toHaveBeenCalledWith(ticket);
     expect(sendAutoResolveJob).toHaveBeenCalledWith(ticket);
@@ -91,7 +102,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     const consoleError = spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const res = await request(webhooksRouter, "POST", url, email);
+      const res = await request(webhooksRouter, "POST", url, form());
 
       expect(res.status).toBe(201);
       await Promise.resolve();
@@ -112,7 +123,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     const consoleError = spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const res = await request(webhooksRouter, "POST", url, email);
+      const res = await request(webhooksRouter, "POST", url, form());
 
       expect(res.status).toBe(201);
       expect(sendClassifyJob).toHaveBeenCalled();
@@ -130,7 +141,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
 
-    await request(webhooksRouter, "POST", url, { ...email, subject: `${prefix}Cannot log in` });
+    await request(webhooksRouter, "POST", url, form({ ...email, subject: `${prefix}Cannot log in` }));
 
     expect(db.ticket.create.mock.calls[0]![0].data.subject).toBe("Cannot log in");
   });
@@ -139,7 +150,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
 
-    await request(webhooksRouter, "POST", url, { ...email, bodyHtml: "<p>Hi</p>" });
+    await request(webhooksRouter, "POST", url, form({ ...email, html: "<p>Hi</p>" }));
 
     expect(db.ticket.create.mock.calls[0]![0].data.bodyHtml).toBe("<p>Hi</p>");
   });
@@ -147,25 +158,34 @@ describe("POST /api/webhooks/inbound-email", () => {
   it("keeps the email's HTML body on a customer reply", async () => {
     db.ticket.findFirst.mockResolvedValue({ id: 7 });
 
-    await request(webhooksRouter, "POST", url, { ...email, bodyHtml: "<p>Hi</p>" });
+    await request(webhooksRouter, "POST", url, form({ ...email, html: "<p>Hi</p>" }));
 
     expect(db.reply.create.mock.calls[0]![0].data.bodyHtml).toBe("<p>Hi</p>");
   });
 
-  it.each([
+  it("uses the address as the sender name when the email has no name", async () => {
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue({ id: 8 });
+
+    await request(webhooksRouter, "POST", url, form({ ...email, from: "alice@example.com" }));
+
+    const { data } = db.ticket.create.mock.calls[0]![0];
+    expect(data.senderEmail).toBe("alice@example.com");
+    expect(data.senderName).toBe("alice@example.com");
+  });
+
+  it.each<[string, Email]>([
     ["a missing from", { from: undefined }],
-    ["a missing fromName", { fromName: undefined }],
     ["a missing subject", { subject: undefined }],
-    ["a missing body", { body: undefined }],
-    ["an invalid sender email", { from: "not-an-email" }],
-    ["a blank sender name", { fromName: "   " }],
+    ["a missing text body", { text: undefined }],
+    ["an invalid sender email", { from: "Alice <not-an-email>" }],
     ["a blank subject", { subject: "   " }],
-    ["a sender name over 255 characters", { fromName: "a".repeat(256) }],
+    ["a sender name over 255 characters", { from: `${"a".repeat(256)} <alice@example.com>` }],
     ["a subject over 255 characters", { subject: "a".repeat(256) }],
-    ["a body over 1,000 characters", { body: "a".repeat(1001) }],
-    ["an HTML body over 2,000 characters", { bodyHtml: "a".repeat(2001) }],
+    ["a text body over 1,000 characters", { text: "a".repeat(1001) }],
+    ["an HTML body over 2,000 characters", { html: "a".repeat(2001) }],
   ])("returns 400 for %s", async (_label, overrides) => {
-    const res = await request(webhooksRouter, "POST", url, { ...email, ...overrides });
+    const res = await request(webhooksRouter, "POST", url, form({ ...email, ...overrides }));
 
     expect(res.status).toBe(400);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();
@@ -174,7 +194,7 @@ describe("POST /api/webhooks/inbound-email", () => {
   });
 
   it("returns 401 for a wrong secret", async () => {
-    const res = await request(webhooksRouter, "POST", "/inbound-email?secret=wrong", email);
+    const res = await request(webhooksRouter, "POST", "/inbound-email?secret=wrong", form());
 
     expect(res.status).toBe(401);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();
