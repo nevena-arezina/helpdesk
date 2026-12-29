@@ -124,18 +124,7 @@ export default function TicketDetailPage() {
         Back to tickets
       </Link>
 
-      {isLoading && (
-        <div className="space-y-6" aria-label="Loading ticket">
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-96 max-w-full" />
-            <Skeleton className="h-4 w-56" />
-          </div>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <Skeleton className="h-64" />
-            <Skeleton className="h-64" />
-          </div>
-        </div>
-      )}
+      {isLoading && <TicketDetailSkeleton />}
 
       {error && (
         <ErrorAlert
@@ -255,6 +244,99 @@ export default function TicketDetailPage() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// The page's layout while the ticket loads: header, conversation timeline and sidebar cards.
+function TicketDetailSkeleton() {
+  return (
+    <div className="space-y-6" aria-label="Loading ticket">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-96 max-w-full" />
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-5 w-12 rounded-full" />
+          <Skeleton className="h-5 w-28 rounded-full" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <TimelineItem marker={<Skeleton className="size-8 rounded-full" />}>
+            <Card size="sm">
+              <CardHeader className="flex flex-row items-center gap-2">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="ml-auto h-3 w-16" />
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </CardContent>
+            </Card>
+          </TimelineItem>
+          <TimelineItem marker={<Skeleton className="size-8 rounded-full" />}>
+            <Skeleton className="h-14 rounded-xl" />
+          </TimelineItem>
+          <TimelineItem marker={<Skeleton className="size-8 rounded-full" />} last>
+            <Card>
+              <CardContent className="space-y-3">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-24" />
+                <div className="flex justify-end gap-3">
+                  <Skeleton className="h-8 w-20" />
+                  <Skeleton className="h-8 w-16" />
+                </div>
+              </CardContent>
+            </Card>
+          </TimelineItem>
+        </div>
+
+        <div className="space-y-4">
+          <Card size="sm">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-7 w-24" />
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-1/2" />
+            </CardContent>
+          </Card>
+          <Card size="sm">
+            <CardHeader>
+              <Skeleton className="h-4 w-16" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[1, 2, 3].map((key) => (
+                <div key={key} className="space-y-1.5">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ))}
+              <Separator />
+              <div className="flex justify-between">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-28" />
+              </div>
+            </CardContent>
+          </Card>
+          <Card size="sm">
+            <CardHeader>
+              <Skeleton className="h-4 w-20" />
+            </CardHeader>
+            <CardContent className="flex items-center gap-3">
+              <Skeleton className="size-10 rounded-full" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
