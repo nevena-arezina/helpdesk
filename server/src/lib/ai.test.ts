@@ -20,7 +20,7 @@ const model = new MockLanguageModelV4({
 const anthropic = mock((_modelId: string) => model);
 mock.module("@ai-sdk/anthropic", () => ({ anthropic }));
 
-const { polishReply } = await import("./ai");
+const { polishReply, summarizeTicket } = await import("./ai");
 
 const context = {
   draft: "thx for waiting, refund sent",
@@ -106,5 +106,53 @@ describe("polishReply", () => {
     } finally {
       model.doGenerate = original;
     }
+  });
+});
+
+describe("summarizeTicket", () => {
+  const thread = {
+    subject: "Refund request",
+    messages: [
+      { author: "Bob Miller", senderType: "customer" as const, body: "  I was charged twice.\n" },
+      { author: "Jane Doe", senderType: "agent" as const, body: "I've refunded the second charge." },
+    ],
+  };
+
+  it("returns the model's summary, trimmed", async () => {
+    modelReply = "\n  Bob was charged twice; Jane refunded the second charge.  \n";
+
+    expect(await summarizeTicket(thread)).toBe(
+      "Bob was charged twice; Jane refunded the second charge.",
+    );
+  });
+
+  it("returns an empty string when the model returns nothing", async () => {
+    modelReply = "  ";
+
+    expect(await summarizeTicket(thread)).toBe("");
+  });
+
+  it("sends the subject and each message, labelled with its sender, and the summary instructions", async () => {
+    modelReply = "Summary";
+
+    await summarizeTicket(thread);
+
+    const [call] = model.doGenerateCalls;
+    const [system, user] = call!.prompt;
+    expect(system!.role).toBe("system");
+    expect(system!.content).toContain("summarize support tickets");
+    expect(system!.content).toContain("Only state what the messages say");
+    expect(user).toEqual({
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text:
+            "Ticket subject: Refund request\n\nConversation:\n\n" +
+            "Customer (Bob Miller):\nI was charged twice.\n\n---\n\n" +
+            "Agent (Jane Doe):\nI've refunded the second charge.",
+        },
+      ],
+    });
   });
 });

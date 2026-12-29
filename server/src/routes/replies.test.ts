@@ -6,7 +6,10 @@ import repliesRouter from "./replies";
 
 // The route never calls the model: lib/ai has its own tests. Mocked here, not
 // in the preload, so that ai.test.ts gets the real module.
-const ai = { polishReply: mock<(...args: any[]) => Promise<string>>() };
+const ai = {
+  polishReply: mock<(...args: any[]) => Promise<string>>(),
+  summarizeTicket: mock<(...args: any[]) => Promise<string>>(),
+};
 mock.module("../lib/ai", () => ai);
 beforeEach(() => ai.polishReply.mockReset());
 

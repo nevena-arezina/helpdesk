@@ -60,3 +60,9 @@ export interface TicketListResponse<T> {
   page: number;
   pageSize: number;
 }
+
+// POST /api/tickets/:id/summary returns a fresh AI summary of the ticket and
+// its replies. Nothing is saved: every request generates a new one.
+export interface TicketSummary {
+  summary: string;
+}

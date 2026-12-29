@@ -1,0 +1,95 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import axios from "axios";
+import { renderWithQuery } from "@/test/render";
+import TicketSummary from "./TicketSummary";
+
+vi.mock("axios");
+const mockedAxios = vi.mocked(axios, { deep: true });
+
+const summarizeButton = () => screen.getByRole("button", { name: /Summariz/ });
+
+function renderSummary() {
+  const user = userEvent.setup();
+  renderWithQuery(<TicketSummary ticketId={7} />);
+  return user;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mockedAxios.isAxiosError.mockImplementation(
+    (e) => !!(e as { isAxiosError?: boolean })?.isAxiosError,
+  );
+});
+
+describe("TicketSummary", () => {
+  it("shows only the Summarize button until it is clicked", () => {
+    renderSummary();
+
+    expect(summarizeButton()).toHaveTextContent("Summarize");
+    expect(screen.queryByText("Summary")).not.toBeInTheDocument();
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("asks the server for a summary of the ticket and shows it", async () => {
+    mockedAxios.post.mockResolvedValue({ data: { summary: "Alice can't log in." } });
+    const user = renderSummary();
+
+    await user.click(summarizeButton());
+
+    expect(await screen.findByText("Alice can't log in.")).toBeInTheDocument();
+    expect(screen.getByText("Summary")).toBeInTheDocument();
+    expect(mockedAxios.post).toHaveBeenCalledWith("/api/tickets/7/summary");
+  });
+
+  it("generates a new summary on every click", async () => {
+    mockedAxios.post
+      .mockResolvedValueOnce({ data: { summary: "First summary" } })
+      .mockResolvedValueOnce({ data: { summary: "Second summary" } });
+    const user = renderSummary();
+
+    await user.click(summarizeButton());
+    await screen.findByText("First summary");
+    await user.click(summarizeButton());
+
+    expect(await screen.findByText("Second summary")).toBeInTheDocument();
+    expect(screen.queryByText("First summary")).not.toBeInTheDocument();
+    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables the button and shows a placeholder while summarizing", async () => {
+    mockedAxios.post.mockReturnValue(new Promise(() => {}));
+    const user = renderSummary();
+
+    await user.click(summarizeButton());
+
+    expect(summarizeButton()).toBeDisabled();
+    expect(summarizeButton()).toHaveTextContent("Summarizing...");
+    expect(screen.getByLabelText("Generating summary")).toBeInTheDocument();
+  });
+
+  it("shows the server's error when summarizing fails", async () => {
+    mockedAxios.post.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 502, data: { error: "Couldn't summarize the ticket. Please try again." } },
+    });
+    const user = renderSummary();
+
+    await user.click(summarizeButton());
+
+    expect(
+      await screen.findByText("Couldn't summarize the ticket. Please try again."),
+    ).toBeInTheDocument();
+    expect(summarizeButton()).toBeEnabled();
+  });
+
+  it("shows a generic error when the request fails without one", async () => {
+    mockedAxios.post.mockRejectedValue(new Error("Network Error"));
+    const user = renderSummary();
+
+    await user.click(summarizeButton());
+
+    expect(await screen.findByText("Failed to summarize ticket")).toBeInTheDocument();
+  });
+});

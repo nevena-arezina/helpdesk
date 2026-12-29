@@ -1,7 +1,16 @@
-import { describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { db } from "../test/setup";
 import { request } from "../test/request";
 import ticketsRouter from "./tickets";
+
+// The route never calls the model: lib/ai has its own tests. Mocked here, not
+// in the preload, so that ai.test.ts gets the real module.
+const ai = {
+  polishReply: mock<(...args: any[]) => Promise<string>>(),
+  summarizeTicket: mock<(...args: any[]) => Promise<string>>(),
+};
+mock.module("../lib/ai", () => ai);
+beforeEach(() => ai.summarizeTicket.mockReset());
 
 const updatedTicket = {
   id: 7,
@@ -134,6 +143,81 @@ describe("GET /api/tickets/:id", () => {
 
     expect(res.status).toBe(400);
     expect(db.ticket.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/tickets/:id/summary", () => {
+  const thread = {
+    subject: "Can't log in",
+    body: "I get an error when I sign in.",
+    senderName: "Alice Smith",
+    replies: [
+      { body: "Try resetting your password.", senderType: "agent", user: { name: "Jane Doe" } },
+      { body: "That didn't help.", senderType: "customer", user: null },
+      { body: "Looking into it.", senderType: "agent", user: null },
+    ],
+  };
+
+  it("summarizes the original message and the replies, oldest first, without saving", async () => {
+    db.ticket.findUnique.mockResolvedValue(thread);
+    ai.summarizeTicket.mockResolvedValue("Alice can't log in; a password reset didn't help.");
+
+    const res = await request(ticketsRouter, "POST", "/7/summary");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ summary: "Alice can't log in; a password reset didn't help." });
+    const { where, select } = db.ticket.findUnique.mock.calls[0]![0];
+    expect(where).toEqual({ id: 7 });
+    expect(select.replies.orderBy).toEqual([{ createdAt: "asc" }, { id: "asc" }]);
+    expect(ai.summarizeTicket).toHaveBeenCalledWith({
+      subject: "Can't log in",
+      messages: [
+        { author: "Alice Smith", senderType: "customer", body: "I get an error when I sign in." },
+        { author: "Jane Doe", senderType: "agent", body: "Try resetting your password." },
+        { author: "Alice Smith", senderType: "customer", body: "That didn't help." },
+        // The agent who wrote it was deleted.
+        { author: "Agent", senderType: "agent", body: "Looking into it." },
+      ],
+    });
+    expect(db.ticket.update).not.toHaveBeenCalled();
+  });
+
+  it("generates a new summary on every request", async () => {
+    db.ticket.findUnique.mockResolvedValue(thread);
+    ai.summarizeTicket.mockResolvedValueOnce("First").mockResolvedValueOnce("Second");
+
+    const first = await request(ticketsRouter, "POST", "/7/summary");
+    const second = await request(ticketsRouter, "POST", "/7/summary");
+
+    expect(first.body).toEqual({ summary: "First" });
+    expect(second.body).toEqual({ summary: "Second" });
+    expect(ai.summarizeTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns 502 when the model returns nothing", async () => {
+    db.ticket.findUnique.mockResolvedValue(thread);
+    ai.summarizeTicket.mockResolvedValue("");
+
+    const res = await request(ticketsRouter, "POST", "/7/summary");
+
+    expect(res.status).toBe(502);
+    expect(res.body).toEqual({ error: "Couldn't summarize the ticket. Please try again." });
+  });
+
+  it("returns 404 when the ticket doesn't exist", async () => {
+    db.ticket.findUnique.mockResolvedValue(null);
+
+    const res = await request(ticketsRouter, "POST", "/7/summary");
+
+    expect(res.status).toBe(404);
+    expect(ai.summarizeTicket).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid ticket id with 400", async () => {
+    const res = await request(ticketsRouter, "POST", "/abc/summary");
+
+    expect(res.status).toBe(400);
+    expect(ai.summarizeTicket).not.toHaveBeenCalled();
   });
 });
 

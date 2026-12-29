@@ -30,6 +30,7 @@ import { formatDateTime } from "@/lib/format";
 import ReplyForm from "./ReplyForm";
 import ReplyThread from "./ReplyThread";
 import TicketMessage from "./TicketMessage";
+import TicketSummary from "./TicketSummary";
 
 export interface TicketDetail {
   id: number;
@@ -156,6 +157,8 @@ export default function TicketDetailPage() {
                 body={ticket.body}
                 bodyHtml={ticket.bodyHtml}
               />
+
+              <TicketSummary ticketId={ticket.id} />
 
               <section className="space-y-4" aria-labelledby="replies-heading">
                 <h2 id="replies-heading" className="text-lg font-semibold">

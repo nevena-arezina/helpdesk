@@ -8,6 +8,7 @@ An AI-powered ticket management system that automatically classifies, responds t
 - AI-powered ticket classification (General Question, Technical Question, Refund Request)
 - AI-suggested replies and summaries
 - One-click AI polishing of agent replies before sending
+- One-click AI summary of a ticket and its conversation
 - Ticket list with filtering and sorting
 - Ticket detail view with reply thread
 - User management (admin only)
@@ -18,7 +19,7 @@ An AI-powered ticket management system that automatically classifies, responds t
 - **Frontend**: React, TypeScript, Vite, shadcn/ui, TanStack Query
 - **Backend**: Express 5, TypeScript, Bun
 - **Database**: PostgreSQL, Prisma ORM
-- **AI**: Vercel AI SDK with OpenAI GPT and Anthropic Claude Haiku (reply polishing)
+- **AI**: Vercel AI SDK with OpenAI GPT and Anthropic Claude Haiku (reply polishing and ticket summaries)
 - **Auth**: Better Auth (email/password, database sessions)
 - **Job Queue**: pg-boss
 - **Error Tracking**: Sentry
@@ -57,7 +58,7 @@ e2e/      - Playwright E2E tests
    - `DATABASE_URL` - PostgreSQL connection string
    - `BETTER_AUTH_SECRET` - generate with `openssl rand -base64 32`
    - `OPENAI_API_KEY` - for AI features
-   - `ANTHROPIC_API_KEY` - for polishing replies
+   - `ANTHROPIC_API_KEY` - for polishing replies and summarizing tickets
    - `SEED_ADMIN_PASSWORD` - password for the admin user created by the seed script
 
 3. **Set up the database**
@@ -128,7 +129,7 @@ The app is configured for single-service deployment on Railway. The Express serv
 | `TRUSTED_ORIGINS` | Same as `BETTER_AUTH_URL` |
 | `WEBHOOK_SECRET` | For inbound email webhook verification |
 | `OPENAI_API_KEY` | OpenAI API key for AI features |
-| `ANTHROPIC_API_KEY` | Anthropic API key for polishing replies |
+| `ANTHROPIC_API_KEY` | Anthropic API key for polishing replies and summarizing tickets |
 | `SENDGRID_API_KEY` | SendGrid API key for outbound email |
 | `SENDGRID_FROM_EMAIL` | Verified sender email address |
 | `SEED_ADMIN_EMAIL` | Initial admin user email |

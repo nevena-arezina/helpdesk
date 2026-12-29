@@ -3,11 +3,13 @@ import {
   updateTicketSchema,
   ticketListQuerySchema,
   type TicketListResponse,
+  type TicketSummary,
 } from "core/schemas/tickets.ts";
 import type { Prisma } from "../generated/prisma/client";
 import { requireAuth } from "../middleware/require-auth";
 import { validate } from "../lib/validate";
 import { parseId } from "../lib/parse-id";
+import { summarizeTicket } from "../lib/ai";
 import prisma from "../db";
 
 // contains becomes SQL ILIKE, where % and _ are wildcards. Escape them (and the
@@ -96,6 +98,53 @@ router.get("/:id", requireAuth, async (req, res) => {
   }
 
   res.json(ticket);
+});
+
+// Summarizes the ticket and its replies with AI. Nothing is saved: the thread
+// changes as replies come in, so every request generates a fresh summary.
+router.post("/:id/summary", requireAuth, async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: "Invalid ticket ID" });
+    return;
+  }
+
+  const ticket = await prisma.ticket.findUnique({
+    where: { id },
+    select: {
+      subject: true,
+      body: true,
+      senderName: true,
+      replies: {
+        // Oldest first, like the thread on the page. id breaks ties.
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { body: true, senderType: true, user: { select: { name: true } } },
+      },
+    },
+  });
+  if (!ticket) {
+    res.status(404).json({ error: "Ticket not found" });
+    return;
+  }
+
+  const summary = await summarizeTicket({
+    subject: ticket.subject,
+    messages: [
+      { author: ticket.senderName, senderType: "customer", body: ticket.body },
+      ...ticket.replies.map((reply) => ({
+        // Customer replies have no user; an agent's user is null once deleted.
+        author: reply.senderType === "customer" ? ticket.senderName : (reply.user?.name ?? "Agent"),
+        senderType: reply.senderType,
+        body: reply.body,
+      })),
+    ],
+  });
+  if (!summary) {
+    res.status(502).json({ error: "Couldn't summarize the ticket. Please try again." });
+    return;
+  }
+
+  res.json({ summary } satisfies TicketSummary);
 });
 
 router.patch("/:id", requireAuth, async (req, res) => {

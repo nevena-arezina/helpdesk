@@ -1,5 +1,6 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
+import { senderTypeLabel, type SenderType } from "core/constants/sender-type.ts";
 
 // Reads ANTHROPIC_API_KEY from the environment.
 const model = anthropic("claude-haiku-5-5");
@@ -35,4 +36,36 @@ export async function polishReply({ draft, subject, customerName, agentName }: P
   // First name only: "Hi Alice," rather than "Hi Alice Smith,".
   const firstName = customerName.trim().split(/\s+/)[0] || customerName;
   return `Hi ${firstName},\n\n${body}\n\nBest regards,\n${agentName}\nHelpdesk Team`;
+}
+
+const summaryInstructions = `You summarize support tickets for the agents who handle them.
+Read the customer's original message and the replies that follow, oldest first.
+Write a short summary, at most 5 sentences: what the customer needs, what has been tried or promised so far, and what is still open.
+Only state what the messages say. Don't guess, suggest a solution or address the customer.
+Plain text only: no Markdown, no headings, no lists.
+Return only the summary, with no preamble or commentary.`;
+
+export interface ConversationMessage {
+  /** Who wrote it: the customer's or the agent's name. */
+  author: string;
+  senderType: SenderType;
+  body: string;
+}
+
+interface SummarizeTicketContext {
+  subject: string;
+  /** The original email first, then the replies, oldest first. */
+  messages: ConversationMessage[];
+}
+
+export async function summarizeTicket({ subject, messages }: SummarizeTicketContext) {
+  const conversation = messages
+    .map(({ author, senderType, body }) => `${senderTypeLabel[senderType]} (${author}):\n${body.trim()}`)
+    .join("\n\n---\n\n");
+  const { text } = await generateText({
+    model,
+    instructions: summaryInstructions,
+    prompt: `Ticket subject: ${subject}\n\nConversation:\n\n${conversation}`,
+  });
+  return text.trim();
 }
