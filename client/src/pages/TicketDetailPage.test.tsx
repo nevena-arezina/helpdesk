@@ -80,11 +80,11 @@ describe("TicketDetailPage", () => {
     expect(screen.getByRole("textbox", { name: "Reply to Alice Smith" })).toBeInTheDocument();
   });
 
-  it("shows a Summarize button for the ticket", async () => {
+  it("shows a Summarize with AI button for the ticket", async () => {
     mockApi();
     renderPage("7");
 
-    expect(await screen.findByRole("button", { name: "Summarize" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Summarize with AI" })).toBeInTheDocument();
   });
 
   it("shows a loading skeleton while the ticket loads", () => {

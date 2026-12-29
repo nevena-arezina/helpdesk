@@ -295,16 +295,7 @@ function TicketDetailSkeleton() {
         </div>
 
         <div className="space-y-4">
-          <Card size="sm">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-7 w-24" />
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-1/2" />
-            </CardContent>
-          </Card>
+          <Skeleton className="h-8 w-full" />
           <Card size="sm">
             <CardHeader>
               <Skeleton className="h-4 w-16" />

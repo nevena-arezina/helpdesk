@@ -8,7 +8,8 @@ import TicketSummary from "./TicketSummary";
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
 
-const summarizeButton = () => screen.getByRole("button", { name: /Summariz/ });
+const summarizeButton = () => screen.getByRole("button", { name: "Summarize with AI" });
+const regenerateButton = () => screen.getByRole("button", { name: "Regenerate summary" });
 
 function renderSummary() {
   const user = userEvent.setup();
@@ -24,27 +25,27 @@ beforeEach(() => {
 });
 
 describe("TicketSummary", () => {
-  it("shows a hint and the Summarize button until it is clicked", () => {
+  it("shows only a Summarize with AI button until it is clicked", () => {
     renderSummary();
 
-    expect(screen.getByText("AI Summary")).toBeInTheDocument();
-    expect(summarizeButton()).toHaveTextContent("Summarize");
-    expect(screen.getByText(/quick overview/)).toBeInTheDocument();
+    expect(summarizeButton()).toBeEnabled();
+    expect(screen.queryByText("AI Summary")).not.toBeInTheDocument();
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 
-  it("asks the server for a summary of the ticket and shows it", async () => {
+  it("asks the server for a summary of the ticket and shows it in a card", async () => {
     mockedAxios.post.mockResolvedValue({ data: { summary: "Alice can't log in." } });
     const user = renderSummary();
 
     await user.click(summarizeButton());
 
     expect(await screen.findByText("Alice can't log in.")).toBeInTheDocument();
-    expect(screen.queryByText(/quick overview/)).not.toBeInTheDocument();
+    expect(screen.getByText("AI Summary")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Summarize with AI" })).not.toBeInTheDocument();
     expect(mockedAxios.post).toHaveBeenCalledWith("/api/tickets/7/summary");
   });
 
-  it("generates a new summary on every click", async () => {
+  it("generates a new summary when regenerated", async () => {
     mockedAxios.post
       .mockResolvedValueOnce({ data: { summary: "First summary" } })
       .mockResolvedValueOnce({ data: { summary: "Second summary" } });
@@ -52,38 +53,42 @@ describe("TicketSummary", () => {
 
     await user.click(summarizeButton());
     await screen.findByText("First summary");
-    await user.click(summarizeButton());
+    await user.click(regenerateButton());
 
     expect(await screen.findByText("Second summary")).toBeInTheDocument();
     expect(screen.queryByText("First summary")).not.toBeInTheDocument();
     expect(mockedAxios.post).toHaveBeenCalledTimes(2);
   });
 
-  it("disables the button and shows a placeholder while summarizing", async () => {
+  it("disables regenerating and shows a placeholder while summarizing", async () => {
     mockedAxios.post.mockReturnValue(new Promise(() => {}));
     const user = renderSummary();
 
     await user.click(summarizeButton());
 
-    expect(summarizeButton()).toBeDisabled();
-    expect(summarizeButton()).toHaveTextContent("Summarizing...");
+    expect(regenerateButton()).toBeDisabled();
     expect(screen.getByLabelText("Generating summary")).toBeInTheDocument();
   });
 
-  it("shows the server's error when summarizing fails", async () => {
-    mockedAxios.post.mockRejectedValue({
-      isAxiosError: true,
-      response: { status: 502, data: { error: "Couldn't summarize the ticket. Please try again." } },
-    });
+  it("shows the server's error when summarizing fails, and lets the agent retry", async () => {
+    mockedAxios.post
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 502, data: { error: "Couldn't summarize the ticket. Please try again." } },
+      })
+      .mockResolvedValueOnce({ data: { summary: "Alice can't log in." } });
     const user = renderSummary();
 
     await user.click(summarizeButton());
-
     expect(
       await screen.findByText("Couldn't summarize the ticket. Please try again."),
     ).toBeInTheDocument();
-    expect(summarizeButton()).toBeEnabled();
-    expect(screen.queryByText(/quick overview/)).not.toBeInTheDocument();
+    await user.click(regenerateButton());
+
+    expect(await screen.findByText("Alice can't log in.")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Couldn't summarize the ticket. Please try again."),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a generic error when the request fails without one", async () => {
