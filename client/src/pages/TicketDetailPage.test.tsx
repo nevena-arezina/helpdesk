@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
@@ -8,6 +8,11 @@ import TicketDetailPage, { type Agent, type TicketDetail } from "./TicketDetailP
 
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, { deep: true });
+
+// The reply form's avatar is the signed-in agent's.
+vi.mock("@/lib/auth-client", () => ({
+  useSession: () => ({ data: { user: { name: "Jane Doe" } } }),
+}));
 
 const ticket: TicketDetail = {
   id: 7,
@@ -30,10 +35,10 @@ const agents: Agent[] = [
 
 // Answers the page's requests: the ticket, its replies and the agents to
 // assign it to.
-function mockApi(data: TicketDetail = ticket) {
+function mockApi(data: TicketDetail = ticket, replies: unknown[] = []) {
   mockedAxios.get.mockImplementation(async (url: string) => {
     if (url === "/api/agents") return { data: { agents } };
-    if (url.endsWith("/replies")) return { data: { replies: [] } };
+    if (url.endsWith("/replies")) return { data: { replies } };
     return { data };
   });
 }
@@ -96,14 +101,68 @@ describe("TicketDetailPage", () => {
     await screen.findByRole("heading", { name: ticket.subject });
     expect(statusSelect()).toHaveTextContent("Open");
     expect(categorySelect()).toHaveTextContent("Technical question");
-    expect(
-      screen.getByText(`Ticket #7 · Opened ${formatDateTime(ticket.createdAt)}`),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Alice Smith")).toBeInTheDocument();
-    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
-    expect(screen.getByText("AS")).toBeInTheDocument();
+    expect(screen.getByText("Ticket #7")).toBeInTheDocument();
+    expect(screen.getByText(/^Opened/)).toHaveTextContent(
+      `Opened ${formatDateTime(ticket.createdAt)}`,
+    );
     expect(assigneeSelect()).toHaveTextContent("Unassigned");
     expect(screen.getByText(formatDateTime(ticket.updatedAt))).toBeInTheDocument();
+  });
+
+  it("shows the status and category as badges in the header", async () => {
+    mockApi({ ...ticket, status: "resolved", category: "refund_request" });
+    renderPage();
+
+    await screen.findByRole("heading", { name: ticket.subject });
+    const header = screen.getByText("Ticket #7").parentElement!;
+    expect(within(header).getByText("Resolved")).toBeInTheDocument();
+    expect(within(header).getByText("Refund request")).toBeInTheDocument();
+  });
+
+  it("leaves the category badge out for an uncategorised ticket", async () => {
+    mockApi({ ...ticket, category: null });
+    renderPage();
+
+    await screen.findByRole("heading", { name: ticket.subject });
+    const header = screen.getByText("Ticket #7").parentElement!;
+    expect(within(header).getByText("Open")).toBeInTheDocument();
+    expect(within(header).queryByText("None")).not.toBeInTheDocument();
+  });
+
+  it("shows how many replies the ticket has", async () => {
+    const reply = {
+      id: 1,
+      body: "Try again",
+      bodyHtml: null,
+      senderType: "agent",
+      user: { id: "u2", name: "Jane Doe" },
+      createdAt: "2025-03-01T11:00:00.000Z",
+    };
+    mockApi(ticket, [reply, { ...reply, id: 2 }]);
+    renderPage();
+
+    expect(await screen.findByText("2 replies")).toBeInTheDocument();
+  });
+
+  it("shows the customer's name and a link to email them", async () => {
+    mockApi();
+    renderPage();
+
+    const card = await screen.findByRole("region", { name: "Customer" });
+    expect(within(card).getByText("Alice Smith")).toBeInTheDocument();
+    expect(within(card).getByText("AS")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "alice@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:alice@example.com",
+    );
+  });
+
+  it("puts the signed-in agent's avatar next to the reply form", async () => {
+    mockApi();
+    renderPage();
+
+    await screen.findByRole("textbox", { name: "Reply to Alice Smith" });
+    expect(screen.getByText("JD")).toBeInTheDocument();
   });
 
   it("keeps the message's line breaks", async () => {

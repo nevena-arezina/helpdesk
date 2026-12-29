@@ -4,14 +4,15 @@ import { senderTypeLabel, type SenderType } from "core/constants/sender-type.ts"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import RelativeTime from "@/components/RelativeTime";
 import { cn } from "cn";
-import { formatDateTime, initials } from "@/lib/format";
+import { initials } from "@/lib/format";
+import TimelineItem from "./TimelineItem";
 
 interface TicketMessageProps {
   name: string;
-  /** Shown under the name, e.g. the sender's email address. */
+  /** Shown after the name, e.g. the sender's email address. */
   description?: string;
   senderType: SenderType;
   createdAt: string;
@@ -22,8 +23,8 @@ interface TicketMessageProps {
   collapsible?: boolean;
 }
 
-// One message in a ticket's conversation: the original email or a reply.
-// Agent messages are tinted so the two sides are easy to tell apart.
+// One message in a ticket's conversation timeline: the original email or a
+// reply. Agent messages are tinted so the two sides are easy to tell apart.
 export default function TicketMessage({
   name,
   description,
@@ -52,8 +53,8 @@ export default function TicketMessage({
   }, [collapsed, body, bodyHtml]);
 
   return (
-    <Card className={cn(senderType === "agent" && "bg-muted/50")}>
-      <CardHeader className="flex flex-row items-center gap-3">
+    <TimelineItem
+      marker={
         <Avatar>
           <AvatarFallback
             className={cn(
@@ -64,50 +65,52 @@ export default function TicketMessage({
             {initials(name)}
           </AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1">
+      }
+    >
+      <Card size="sm" className={cn(senderType === "agent" && "bg-muted/50")}>
+        <CardHeader className="flex flex-row items-baseline gap-3">
           {/* Wraps rather than cutting the name off on narrow screens. */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <CardTitle className="break-words">{name}</CardTitle>
             <Badge variant="outline">{senderTypeLabel[senderType]}</Badge>
-          </div>
-          {description && <CardDescription className="truncate">{description}</CardDescription>}
-        </div>
-        <time dateTime={createdAt} className="shrink-0 text-xs text-muted-foreground">
-          {formatDateTime(createdAt)}
-        </time>
-      </CardHeader>
-      <Separator />
-      <CardContent>
-        {bodyHtml ? (
-          // Email HTML comes from outside senders: sanitize it to prevent XSS.
-          <div
-            ref={bodyRef}
-            className={cn("text-sm leading-relaxed break-words", collapsed && "line-clamp-8")}
-            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(bodyHtml) }}
-          />
-        ) : (
-          <div
-            ref={bodyRef}
-            className={cn(
-              "text-sm leading-relaxed whitespace-pre-wrap break-words",
-              collapsed && "line-clamp-8",
+            {description && (
+              <span className="truncate text-xs text-muted-foreground">{description}</span>
             )}
-          >
-            {body}
           </div>
-        )}
-        {collapsible && overflows && (
-          <Button
-            variant="link"
-            size="sm"
-            className="mt-1 h-auto px-0"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? "Show less" : "Show more"}
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+          <RelativeTime date={createdAt} className="shrink-0 text-xs text-muted-foreground" />
+        </CardHeader>
+        <CardContent>
+          {bodyHtml ? (
+            // Email HTML comes from outside senders: sanitize it to prevent XSS.
+            <div
+              ref={bodyRef}
+              className={cn("text-sm leading-relaxed break-words", collapsed && "line-clamp-8")}
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(bodyHtml) }}
+            />
+          ) : (
+            <div
+              ref={bodyRef}
+              className={cn(
+                "text-sm leading-relaxed whitespace-pre-wrap break-words",
+                collapsed && "line-clamp-8",
+              )}
+            >
+              {body}
+            </div>
+          )}
+          {collapsible && overflows && (
+            <Button
+              variant="link"
+              size="sm"
+              className="mt-1 h-auto px-0"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Show less" : "Show more"}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    </TimelineItem>
   );
 }

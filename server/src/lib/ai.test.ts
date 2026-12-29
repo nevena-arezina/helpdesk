@@ -142,6 +142,8 @@ describe("summarizeTicket", () => {
     expect(system!.role).toBe("system");
     expect(system!.content).toContain("summarize support tickets");
     expect(system!.content).toContain("Only state what the messages say");
+    expect(system!.content).toContain("2 or 3 sentences");
+    expect(system!.content).toContain("never assume anyone's gender");
     expect(user).toEqual({
       role: "user",
       content: [

@@ -24,11 +24,12 @@ beforeEach(() => {
 });
 
 describe("TicketSummary", () => {
-  it("shows only the Summarize button until it is clicked", () => {
+  it("shows a hint and the Summarize button until it is clicked", () => {
     renderSummary();
 
+    expect(screen.getByText("AI Summary")).toBeInTheDocument();
     expect(summarizeButton()).toHaveTextContent("Summarize");
-    expect(screen.queryByText("Summary")).not.toBeInTheDocument();
+    expect(screen.getByText(/quick overview/)).toBeInTheDocument();
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 
@@ -39,7 +40,7 @@ describe("TicketSummary", () => {
     await user.click(summarizeButton());
 
     expect(await screen.findByText("Alice can't log in.")).toBeInTheDocument();
-    expect(screen.getByText("Summary")).toBeInTheDocument();
+    expect(screen.queryByText(/quick overview/)).not.toBeInTheDocument();
     expect(mockedAxios.post).toHaveBeenCalledWith("/api/tickets/7/summary");
   });
 
@@ -82,6 +83,7 @@ describe("TicketSummary", () => {
       await screen.findByText("Couldn't summarize the ticket. Please try again."),
     ).toBeInTheDocument();
     expect(summarizeButton()).toBeEnabled();
+    expect(screen.queryByText(/quick overview/)).not.toBeInTheDocument();
   });
 
   it("shows a generic error when the request fails without one", async () => {

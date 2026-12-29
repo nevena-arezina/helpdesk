@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import axios from "axios";
-import type { Reply } from "core/schemas/replies.ts";
+import { ChevronsUp } from "lucide-react";
 import ErrorAlert from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReplies } from "@/hooks/use-replies";
 import TicketMessage from "./TicketMessage";
+import TimelineItem from "./TimelineItem";
 
 // Long threads show only the latest replies until expanded. Hiding a single
 // reply saves little, so a thread needs at least two to hide before it collapses.
@@ -21,32 +20,35 @@ interface ReplyThreadProps {
 
 export default function ReplyThread({ ticketId, senderName }: ReplyThreadProps) {
   const [showAll, setShowAll] = useState(false);
-  const { data: replies, isLoading, error } = useQuery({
-    queryKey: ["replies", ticketId],
-    queryFn: async () => {
-      const { data } = await axios.get<{ replies: Reply[] }>(`/api/tickets/${ticketId}/replies`);
-      return data.replies;
-    },
-  });
+  const { data: replies, isLoading, error } = useReplies(ticketId);
 
   if (isLoading) {
     return (
       <div className="space-y-4" aria-label="Loading replies">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
+        {[1, 2].map((key) => (
+          <TimelineItem key={key} marker={<Skeleton className="size-8 rounded-full" />}>
+            <Skeleton className="h-28" />
+          </TimelineItem>
+        ))}
       </div>
     );
   }
 
   if (error) {
-    return <ErrorAlert message="Failed to load replies" />;
+    return (
+      <TimelineItem>
+        <ErrorAlert message="Failed to load replies" />
+      </TimelineItem>
+    );
   }
 
   if (!replies?.length) {
     return (
-      <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-        No replies yet
-      </p>
+      <TimelineItem>
+        <p className="rounded-xl border border-dashed px-4 py-4 text-center text-sm text-muted-foreground">
+          No replies yet
+        </p>
+      </TimelineItem>
     );
   }
 
@@ -57,13 +59,17 @@ export default function ReplyThread({ ticketId, senderName }: ReplyThreadProps) 
   return (
     <div className="space-y-4">
       {collapsed && (
-        <div className="flex items-center gap-3">
-          <Separator className="flex-1" />
-          <Button variant="outline" size="sm" onClick={() => setShowAll(true)}>
+        <TimelineItem
+          marker={
+            <span className="flex size-8 items-center justify-center rounded-full border bg-background text-muted-foreground">
+              <ChevronsUp className="size-4" />
+            </span>
+          }
+        >
+          <Button variant="outline" size="sm" className="mt-1" onClick={() => setShowAll(true)}>
             Show {hiddenCount} earlier replies
           </Button>
-          <Separator className="flex-1" />
-        </div>
+        </TimelineItem>
       )}
       <ol className="space-y-4" aria-label="Replies">
         {visible.map((reply) => (

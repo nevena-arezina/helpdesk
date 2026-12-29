@@ -40,8 +40,10 @@ export async function polishReply({ draft, subject, customerName, agentName }: P
 
 const summaryInstructions = `You summarize support tickets for the agents who handle them.
 Read the customer's original message and the replies that follow, oldest first.
-Write a short summary, at most 5 sentences: what the customer needs, what has been tried or promised so far, and what is still open.
+Write a brief summary in 2 or 3 sentences, under 60 words: what the customer needs, what has been done or promised, and what is still open.
+Leave out details such as version numbers, log lines and menu paths unless the summary makes no sense without them.
 Only state what the messages say. Don't guess, suggest a solution or address the customer.
+Refer to people by name or as "they": never assume anyone's gender.
 Plain text only: no Markdown, no headings, no lists.
 Return only the summary, with no preamble or commentary.`;
 
