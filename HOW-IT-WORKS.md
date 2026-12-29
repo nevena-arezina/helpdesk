@@ -9,9 +9,9 @@
 5. If it's a reply to a ticket that's still open, the email is added to that ticket. If not, the server creates a new ticket.
 6. The server hands the slow AI work to the job queue (see the next section).
 
-**Why this doesn't work for real yet:** SendGrid only receives email for a domain you own, and it needs a public URL to reach your computer. The code is ready; only that setup is missing.
+**Why this doesn't work for real yet:** SendGrid only receives email for a domain you own, and we don't have one set up. The app already has a public URL on Railway, so a domain is the only missing piece.
 
-**How to test it anyway:** pretend to be SendGrid, with the server running:
+**How to test it anyway:** pretend to be SendGrid, with the server running locally. To test the deployed app, use its Railway URL instead of `http://localhost:3000`, and the `WEBHOOK_SECRET` set on Railway:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhooks/inbound-email \
@@ -41,7 +41,7 @@ The app has two queues:
 
 1. **classify-ticket:** the AI picks a category for the ticket. If it fails, it's retried up to 3 times.
 2. **auto-resolve-ticket:** the AI tries to answer the ticket using `server/knowledge-base.md`.
-   - If it can answer, it replies to the customer and marks the ticket **resolved**.
+   - If it can answer, it adds its reply to the ticket and marks the ticket **resolved**. The reply isn't emailed to the customer: the app doesn't send email yet.
    - If it can't, the ticket becomes **open**, so a human agent handles it.
 
 The queue code is in `server/src/lib/`: `queue.ts`, `classify-ticket.ts` and `auto-resolve-ticket.ts`.

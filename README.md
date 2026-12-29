@@ -7,7 +7,6 @@ An AI-powered ticket management system that automatically classifies, responds t
 - Receive support emails and create tickets via SendGrid inbound parse
 - AI-powered ticket classification (General Question, Technical Question, Refund Request)
 - Automatic resolution of incoming tickets the knowledge base answers; the rest go to agents
-- AI-suggested replies and summaries
 - One-click AI polishing of agent replies before sending
 - One-click AI summary of a ticket and its conversation
 - Ticket list with filtering and sorting
@@ -20,11 +19,11 @@ An AI-powered ticket management system that automatically classifies, responds t
 - **Frontend**: React, TypeScript, Vite, shadcn/ui, TanStack Query
 - **Backend**: Express 5, TypeScript, Bun
 - **Database**: PostgreSQL, Prisma ORM
-- **AI**: Vercel AI SDK with OpenAI GPT and Anthropic Claude Haiku (reply polishing and ticket summaries)
+- **AI**: Vercel AI SDK with Anthropic Claude Haiku
 - **Auth**: Better Auth (email/password, database sessions)
 - **Job Queue**: pg-boss
 - **Error Tracking**: Sentry
-- **Email**: SendGrid (inbound + outbound)
+- **Email**: SendGrid (inbound)
 
 ## Project Structure
 
@@ -38,7 +37,7 @@ e2e/      - Playwright E2E tests
 ## Prerequisites
 
 - [Bun](https://bun.sh) (runtime and package manager)
-- PostgreSQL
+- PostgreSQL, running locally
 
 ## Getting Started
 
@@ -56,11 +55,12 @@ e2e/      - Playwright E2E tests
    ```
 
    Edit `server/.env` and fill in the required values. At minimum:
-   - `DATABASE_URL` - PostgreSQL connection string
+   - `DATABASE_URL` - PostgreSQL connection string: replace `USER` and `PASSWORD` with your local Postgres login
    - `BETTER_AUTH_SECRET` - generate with `openssl rand -base64 32`
-   - `OPENAI_API_KEY` - for AI features
-   - `ANTHROPIC_API_KEY` - for polishing replies and summarizing tickets
-   - `SEED_ADMIN_PASSWORD` - password for the admin user created by the seed script
+   - `ANTHROPIC_API_KEY` - for the AI features (classifying, auto-resolving, polishing replies, summarizing tickets)
+   - `SEED_ADMIN_PASSWORD` and `SEED_AGENT_PASSWORD` - passwords for the admin and agent users the seed script creates (their emails default to `admin@example.com` and `agent@example.com`)
+
+   `WEBHOOK_SECRET` is only needed to receive emails. `client/.env` only holds optional Sentry settings, so you can leave it empty.
 
 3. **Set up the database**
 
@@ -83,16 +83,28 @@ e2e/      - Playwright E2E tests
 
    The client runs on `http://localhost:5173` and proxies API requests to the server on port 3000.
 
+5. **Log in**
+
+   Open `http://localhost:5173` and sign in with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `server/.env`.
+
 ## Testing
 
 ```bash
 # Component tests
 cd client && bun run test
 
-# E2E tests (requires both servers running)
+# E2E tests
 bunx playwright install  # first time only: downloads the browsers
 bun run test:e2e
 ```
+
+The E2E tests use their own database and start their own servers (on ports 3001 and 5174), so they don't touch your dev data and can run while the dev servers are up. Before the first run:
+
+```bash
+cp server/.env.test.example server/.env.test
+```
+
+Then set `DATABASE_URL` (the database name must end in `_test`, because every run wipes it) and `BETTER_AUTH_SECRET`. Leave the other values as they are: the tests use them to log in and to simulate incoming emails.
 
 ## Deployment (Railway)
 
@@ -138,7 +150,9 @@ The app is configured for single-service deployment on Railway. The Express serv
 | `WEBHOOK_SECRET` | For inbound email webhook verification |
 | `ANTHROPIC_API_KEY` | Anthropic API key for the AI features (polishing, summarizing, classifying, auto-resolving) |
 
-Optional: `SENTRY_DSN`, `SENTRY_ENVIRONMENT`
+Optional: `SENTRY_DSN`, `SENTRY_ENVIRONMENT` (server error tracking)
+
+The client has its own Sentry variables in `client/.env`: `VITE_SENTRY_DSN` and `VITE_SENTRY_ENVIRONMENT`, plus `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` to upload source maps so stack traces are readable. Vite reads them when it builds the client. The Dockerfile doesn't pass them in yet, so the deployed client doesn't report errors to Sentry.
 
 ## Acknowledgements
 
