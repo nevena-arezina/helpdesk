@@ -6,6 +6,7 @@ An AI-powered ticket management system that automatically classifies, responds t
 
 - Receive support emails and create tickets via SendGrid inbound parse
 - AI-powered ticket classification (General Question, Technical Question, Refund Request)
+- Automatic resolution of incoming tickets the knowledge base answers; the rest go to agents
 - AI-suggested replies and summaries
 - One-click AI polishing of agent replies before sending
 - One-click AI summary of a ticket and its conversation

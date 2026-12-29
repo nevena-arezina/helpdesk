@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import type { InboundEmailInput } from "core/schemas/tickets.ts";
 import { loginAsAgent } from "../fixtures/auth";
 
@@ -28,10 +28,20 @@ async function createTicket(request: APIRequestContext, overrides: Partial<Inbou
   return { ...data, id: ticket.id as number };
 }
 
+// New tickets are hidden from agents (and overwritten by the auto-resolve
+// worker) until the AI hands them off. With no API key in the test env the
+// worker sets them to "open" within a few seconds. Needs a logged-in page.
+async function waitForHandoff(page: Page, id: number) {
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/tickets/${id}`)).json()).status, { timeout: 20_000 })
+    .toBe("open");
+}
+
 test("a webhook-created ticket appears in the list and opens its detail page", async ({ page, request }) => {
   const ticket = await createTicket(request, { fromName: "Webhook Wendy", body: `Detail body ${uid()}` });
 
   await loginAsAgent(page);
+  await waitForHandoff(page, ticket.id);
   await page.getByRole("link", { name: "Tickets" }).click();
   // Narrow to our row so it is on page 1 despite parallel tests' tickets.
   await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
@@ -48,6 +58,8 @@ test("a webhook-created ticket appears in the list and opens its detail page", a
 test("updates a ticket's assignee, status and category, and keeps them after a reload", async ({ page, request }) => {
   const ticket = await createTicket(request);
   await loginAsAgent(page);
+  // Otherwise the worker could overwrite the status we set below.
+  await waitForHandoff(page, ticket.id);
   await page.goto(`/tickets/${ticket.id}`);
 
   const isPatch = (r: { request(): { method(): string }; url(): string; ok(): boolean }) =>

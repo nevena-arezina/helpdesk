@@ -3,7 +3,8 @@ import { inboundEmailSchema } from "core/schemas/tickets.ts";
 import { requireWebhookSecret } from "../middleware/require-webhook-secret";
 import { validate } from "../lib/validate";
 import prisma from "../db";
-import { sendClassifyTicketJob } from "../lib/queue";
+import { sendClassifyJob } from "../lib/classify-ticket";
+import { sendAutoResolveJob } from "../lib/auto-resolve-ticket";
 
 function stripSubjectPrefixes(subject: string): string {
   return subject.replace(/^(Re:\s*|Fwd:\s*)+/i, "").trim();
@@ -17,12 +18,13 @@ router.post("/inbound-email", requireWebhookSecret, async (req, res) => {
 
   const normalizedSubject = stripSubjectPrefixes(data.subject);
 
-  // A reply to an open ticket from the same sender doesn't open a new one.
-  // Its body goes into that ticket's thread as a customer reply instead.
+  // A reply to an unresolved ticket from the same sender doesn't open a new
+  // one, even while the AI is still working on it. Its body goes into that
+  // ticket's thread as a customer reply instead.
   const existingTicket = await prisma.ticket.findFirst({
     where: {
       senderEmail: data.from,
-      status: "open",
+      status: { notIn: ["resolved", "closed"] },
       subject: { equals: normalizedSubject, mode: "insensitive" },
     },
   });
@@ -52,9 +54,13 @@ router.post("/inbound-email", requireWebhookSecret, async (req, res) => {
 
   res.status(201).json({ ticket });
 
-  // Queued after responding: a worker fills in the category later, retrying if it fails.
-  sendClassifyTicketJob(ticket).catch((error) =>
-    console.error(`Failed to queue classification for ticket ${ticket.id}:`, error),
+  // Queued after responding: workers fill in the category, and try to answer
+  // the ticket from the knowledge base, later.
+  sendClassifyJob(ticket).catch((error) =>
+    console.error(`Failed to enqueue classify job for ticket ${ticket.id}:`, error),
+  );
+  sendAutoResolveJob(ticket).catch((error) =>
+    console.error(`Failed to enqueue auto-resolve job for ticket ${ticket.id}:`, error),
   );
 });
 

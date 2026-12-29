@@ -40,6 +40,15 @@ describe("GET /api/tickets", () => {
     });
   });
 
+  it("leaves out tickets the AI is still working on unless a status is asked for", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    await list();
+
+    expect(findManyArgs().where.status).toEqual({ in: ["open", "resolved", "closed"] });
+  });
+
   it("sorts by the requested field and order, with id breaking ties", async () => {
     db.ticket.findMany.mockResolvedValue([]);
     db.ticket.count.mockResolvedValue(0);
@@ -105,6 +114,7 @@ describe("GET /api/tickets", () => {
   it.each([
     ["an unknown sortBy", "?sortBy=bogus"],
     ["an unknown status", "?status=bogus"],
+    ["a status only the AI uses", "?status=processing"],
     ["a search over 200 characters", `?search=${"a".repeat(201)}`],
     ["page 0", "?page=0"],
     ["a pageSize over 100", "?pageSize=101"],
@@ -279,6 +289,7 @@ describe("PATCH /api/tickets/:id", () => {
     ["a number as assignedToId", { assignedToId: 5 }],
     ["an empty assignedToId", { assignedToId: "" }],
     ["an unknown status", { status: "pending" }],
+    ["a status only the AI uses", { status: "new" }],
     ["a null status", { status: null }],
     ["an unknown category", { category: "billing" }],
   ])("rejects %s with 400", async (_label, body) => {

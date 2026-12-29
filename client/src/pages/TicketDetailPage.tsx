@@ -9,9 +9,10 @@ import {
   type TicketCategory,
 } from "core/constants/ticket-category.ts";
 import {
+  agentTicketStatuses,
   statusLabel,
   statusVariant,
-  ticketStatuses,
+  type AgentTicketStatus,
   type TicketStatus,
 } from "core/constants/ticket-status.ts";
 import type { UpdateTicketInput } from "core/schemas/tickets.ts";
@@ -96,7 +97,8 @@ export default function TicketDetailPage() {
     },
   });
 
-  const statusItems = ticketStatuses.map((status) => ({
+  // Agents can't set new or processing: those are the AI's.
+  const statusItems = agentTicketStatuses.map((status) => ({
     value: status,
     label: statusLabel[status],
   }));
@@ -189,7 +191,8 @@ export default function TicketDetailPage() {
                       <DetailSelect
                         label="Status"
                         items={statusItems}
-                        value={ticket.status}
+                        // Agents only ever open tickets the AI is done with.
+                        value={ticket.status as AgentTicketStatus}
                         onChange={(status) => status && update.mutate({ status })}
                         disabled={update.isPending}
                       />

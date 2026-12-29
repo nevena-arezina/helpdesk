@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { db } from "../test/setup";
 import { request } from "../test/request";
 
-// The route only queues the job: lib/queue has its own tests.
-const sendClassifyTicketJob = mock<(...args: any[]) => Promise<void>>();
-mock.module("../lib/queue", () => ({ sendClassifyTicketJob }));
+// The route only queues the jobs: each job's file has its own tests.
+const sendClassifyJob = mock<(...args: any[]) => Promise<void>>();
+const sendAutoResolveJob = mock<(...args: any[]) => Promise<void>>();
+mock.module("../lib/classify-ticket", () => ({ sendClassifyJob }));
+mock.module("../lib/auto-resolve-ticket", () => ({ sendAutoResolveJob }));
 beforeEach(() => {
-  sendClassifyTicketJob.mockReset();
-  sendClassifyTicketJob.mockResolvedValue(undefined);
+  for (const send of [sendClassifyJob, sendAutoResolveJob]) {
+    send.mockReset();
+    send.mockResolvedValue(undefined);
+  }
 });
 
 const { default: webhooksRouter } = await import("./webhooks");
@@ -34,7 +38,8 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(db.ticket.findFirst).toHaveBeenCalledWith({
       where: {
         senderEmail: "alice@example.com",
-        status: "open",
+        // Not yet resolved: still with the AI, or open for agents.
+        status: { notIn: ["resolved", "closed"] },
         subject: { equals: "Cannot log in", mode: "insensitive" },
       },
     });
@@ -42,7 +47,8 @@ describe("POST /api/webhooks/inbound-email", () => {
       data: { body: "Still broken", bodyHtml: null, senderType: "customer", ticketId: 7 },
     });
     expect(db.ticket.create).not.toHaveBeenCalled();
-    expect(sendClassifyTicketJob).not.toHaveBeenCalled();
+    expect(sendClassifyJob).not.toHaveBeenCalled();
+    expect(sendAutoResolveJob).not.toHaveBeenCalled();
   });
 
   it("creates a ticket, without the reply prefixes, when no open ticket matches", async () => {
@@ -65,21 +71,22 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(db.reply.create).not.toHaveBeenCalled();
   });
 
-  it("queues the new ticket for classification", async () => {
-    const ticket = { id: 8, subject: "Cannot log in", body: "Still broken" };
+  it("queues the new ticket for classification and auto-resolution", async () => {
+    const ticket = { id: 8, subject: "Cannot log in", body: "Still broken", senderName: "Alice Smith" };
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue(ticket);
 
     await request(webhooksRouter, "POST", url, email);
 
-    expect(sendClassifyTicketJob).toHaveBeenCalledWith(ticket);
+    expect(sendClassifyJob).toHaveBeenCalledWith(ticket);
+    expect(sendAutoResolveJob).toHaveBeenCalledWith(ticket);
   });
 
   it("still creates the ticket when it can't be queued for classification", async () => {
     const error = new Error("connection lost");
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
-    sendClassifyTicketJob.mockRejectedValue(error);
+    sendClassifyJob.mockRejectedValue(error);
     const consoleError = spyOn(console, "error").mockImplementation(() => {});
 
     try {
@@ -88,7 +95,29 @@ describe("POST /api/webhooks/inbound-email", () => {
       expect(res.status).toBe(201);
       await Promise.resolve();
       expect(consoleError).toHaveBeenCalledWith(
-        "Failed to queue classification for ticket 8:",
+        "Failed to enqueue classify job for ticket 8:",
+        error,
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("still creates the ticket, and classifies it, when it can't be queued for auto-resolution", async () => {
+    const error = new Error("connection lost");
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue({ id: 8 });
+    sendAutoResolveJob.mockRejectedValue(error);
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const res = await request(webhooksRouter, "POST", url, email);
+
+      expect(res.status).toBe(201);
+      expect(sendClassifyJob).toHaveBeenCalled();
+      await Promise.resolve();
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to enqueue auto-resolve job for ticket 8:",
         error,
       );
     } finally {
@@ -139,7 +168,8 @@ describe("POST /api/webhooks/inbound-email", () => {
 
     expect(res.status).toBe(400);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();
-    expect(sendClassifyTicketJob).not.toHaveBeenCalled();
+    expect(sendClassifyJob).not.toHaveBeenCalled();
+    expect(sendAutoResolveJob).not.toHaveBeenCalled();
   });
 
   it("returns 401 for a wrong secret", async () => {

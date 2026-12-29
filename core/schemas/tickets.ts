@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 import { ticketCategories } from "../constants/ticket-category.ts";
-import { ticketStatuses } from "../constants/ticket-status.ts";
+import { agentTicketStatuses } from "../constants/ticket-status.ts";
 
 export const inboundEmailSchema = z.object({
   from: z.email("Invalid email address"),
@@ -26,7 +26,7 @@ export type TicketSortField = (typeof ticketSortFields)[number];
 export const updateTicketSchema = z
   .object({
     assignedToId: z.string().min(1, "Invalid agent").nullable().optional(),
-    status: z.enum(ticketStatuses, "Invalid status").optional(),
+    status: z.enum(agentTicketStatuses, "Invalid status").optional(),
     category: z.enum(ticketCategories, "Invalid category").nullable().optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
@@ -38,7 +38,7 @@ export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
 export const ticketListQuerySchema = z.object({
   sortBy: z.enum(ticketSortFields).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-  status: z.enum(ticketStatuses).optional(),
+  status: z.enum(agentTicketStatuses).optional(),
   category: z.enum(ticketCategories).optional(),
   // Blank searches are treated as no search.
   search: z

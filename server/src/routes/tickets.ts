@@ -5,6 +5,7 @@ import {
   type TicketListResponse,
   type TicketSummary,
 } from "core/schemas/tickets.ts";
+import { agentTicketStatuses } from "core/constants/ticket-status.ts";
 import type { Prisma } from "../generated/prisma/client";
 import { requireAuth } from "../middleware/require-auth";
 import { validate } from "../lib/validate";
@@ -45,8 +46,10 @@ router.get("/", requireAuth, async (req, res) => {
   } as const;
 
   // Filters left out of the query string are undefined, which Prisma ignores.
+  // Without a status filter, tickets the AI is still working on (new,
+  // processing) stay hidden: agents only ever see the statuses they can set.
   const where = {
-    status,
+    status: status ?? { in: [...agentTicketStatuses] },
     category,
     ...(search && {
       OR: [

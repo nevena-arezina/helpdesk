@@ -4,7 +4,7 @@ import {
   ticketCategories,
   type TicketCategory,
 } from "core/constants/ticket-category.ts";
-import { statusLabel, ticketStatuses, type TicketStatus } from "core/constants/ticket-status.ts";
+import { agentTicketStatuses, statusLabel, type AgentTicketStatus } from "core/constants/ticket-status.ts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,9 +18,9 @@ import { hasFilters, type TicketFilters } from "@/lib/ticket-filters";
 
 
 // null is "show all", so clearing a filter leaves it out of the request.
-const statusItems: { value: TicketStatus | null; label: string }[] = [
+const statusItems: { value: AgentTicketStatus | null; label: string }[] = [
   { value: null, label: "All statuses" },
-  ...ticketStatuses.map((status) => ({ value: status, label: statusLabel[status] })),
+  ...agentTicketStatuses.map((status) => ({ value: status, label: statusLabel[status] })),
 ];
 
 const categoryItems: { value: TicketCategory | null; label: string }[] = [
