@@ -76,7 +76,9 @@ describe("LoginPage", () => {
 
     await fillAndSubmit(user, "admin@example.com", "password123");
 
-    expect(await screen.findByRole("button", { name: "Signing in..." })).toBeDisabled();
+    const button = await screen.findByRole("button", { name: "Signing in..." });
+    expect(button).toBeDisabled();
+    expect(button.querySelector("[data-slot=spinner]")).toBeInTheDocument();
   });
 
   it("shows the error from the server and stays on the page", async () => {

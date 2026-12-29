@@ -108,7 +108,7 @@ export default function Layout() {
 
       <div className="lg:py-2 lg:pr-2 lg:pl-60">
         <main className="min-h-screen bg-background lg:min-h-[calc(100vh-1rem)] lg:rounded-xl lg:border lg:shadow-xs">
-          <div className="mx-auto w-full max-w-[1200px] px-5 py-8 lg:px-10 lg:py-10">
+          <div className="mx-auto w-full max-w-[1200px] px-5 pt-6 pb-8 lg:px-10 lg:pt-6 lg:pb-10">
             <Outlet />
           </div>
         </main>

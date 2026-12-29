@@ -13,6 +13,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import PageLoader from "@/components/PageLoader";
 import BrandMark from "@/components/BrandMark";
 
@@ -139,6 +140,7 @@ export default function LoginPage() {
                 )}
               />
               <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+                {isSubmitting && <Spinner aria-hidden />}
                 {isSubmitting ? "Signing in..." : "Sign in"}
               </Button>
             </FieldGroup>
