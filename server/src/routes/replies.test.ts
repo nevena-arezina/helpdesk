@@ -1,8 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Router } from "express";
-import { ai, currentUser, db } from "../test/setup";
+import { currentUser, db } from "../test/setup";
 import { request } from "../test/request";
 import repliesRouter from "./replies";
+
+// The route never calls the model: lib/ai has its own tests. Mocked here, not
+// in the preload, so that ai.test.ts gets the real module.
+const ai = { polishReply: mock<(...args: any[]) => Promise<string>>() };
+mock.module("../lib/ai", () => ai);
+beforeEach(() => ai.polishReply.mockReset());
 
 // Mounted the way index.ts mounts it, so :ticketId reaches the router.
 const app = Router();

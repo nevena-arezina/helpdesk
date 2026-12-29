@@ -183,6 +183,35 @@ describe("ReplyForm", () => {
       expect(textbox()).toHaveAttribute("readonly");
     });
 
+    it("doesn't send with Ctrl+Enter while polishing", async () => {
+      mockedAxios.post.mockReturnValue(new Promise(() => {}));
+      const user = renderForm();
+
+      await user.type(textbox(), "reset ur pw");
+      await user.click(polishButton());
+      await screen.findByRole("button", { name: "Polishing..." });
+      await user.click(textbox());
+      await user.keyboard("{Control>}{Enter}{/Control}");
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      expect(mockedAxios.post).not.toHaveBeenCalledWith("/api/tickets/7/replies", expect.anything());
+    });
+
+    it("shows the server's error when polishing fails", async () => {
+      mockedAxios.post.mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 502, data: { error: "Couldn't polish the reply. Please try again." } },
+      });
+      const user = renderForm();
+
+      await user.type(textbox(), "reset ur pw");
+      await user.click(polishButton());
+
+      expect(
+        await screen.findByText("Couldn't polish the reply. Please try again."),
+      ).toBeInTheDocument();
+    });
+
     it("shows an error and keeps the draft when polishing fails", async () => {
       mockedAxios.post.mockRejectedValue(new Error("Network Error"));
       const user = renderForm();

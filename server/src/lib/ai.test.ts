@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { MockLanguageModelV4 } from "ai/test";
+
+// What the mock model answers with. Each test sets it.
+let modelReply = "";
+
+const model = new MockLanguageModelV4({
+  doGenerate: async () => ({
+    content: [{ type: "text", text: modelReply }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage: {
+      inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+      outputTokens: { total: 20, text: 20, reasoning: undefined },
+    },
+    warnings: [],
+  }),
+});
+
+// The real generateText runs against the mock model: no network, no API key.
+const anthropic = mock((_modelId: string) => model);
+mock.module("@ai-sdk/anthropic", () => ({ anthropic }));
+
+const { polishReply } = await import("./ai");
+
+const context = {
+  draft: "thx for waiting, refund sent",
+  subject: "Refund request",
+  customerName: "Bob Miller",
+  agentName: "Jane Doe",
+};
+
+beforeEach(() => {
+  modelReply = "";
+  model.doGenerateCalls.length = 0;
+});
+
+describe("polishReply", () => {
+  it("uses Claude Haiku 5.5", () => {
+    expect(anthropic).toHaveBeenCalledWith("claude-haiku-5-5");
+  });
+
+  it("greets the customer by first name and signs with the agent and team", async () => {
+    modelReply = "Thank you for waiting. Your refund has been sent.";
+
+    const reply = await polishReply(context);
+
+    expect(reply).toBe(
+      "Hi Bob,\n\n" +
+        "Thank you for waiting. Your refund has been sent.\n\n" +
+        "Best regards,\nJane Doe\nHelpdesk Team",
+    );
+  });
+
+  it("uses the whole name when it is a single word", async () => {
+    modelReply = "Your refund has been sent.";
+
+    const reply = await polishReply({ ...context, customerName: "  Bob " });
+
+    expect(reply.startsWith("Hi Bob,\n\n")).toBe(true);
+  });
+
+  it("trims whitespace around the model's text", async () => {
+    modelReply = "\n\n  Your refund has been sent.  \n";
+
+    const reply = await polishReply(context);
+
+    expect(reply).toContain("Hi Bob,\n\nYour refund has been sent.\n\nBest regards,");
+  });
+
+  it("returns an empty string, without greeting or signature, when the model returns nothing", async () => {
+    modelReply = "   ";
+
+    expect(await polishReply(context)).toBe("");
+  });
+
+  it("sends the draft with the ticket's subject and customer, and the editing instructions", async () => {
+    modelReply = "Your refund has been sent.";
+
+    await polishReply(context);
+
+    const [call] = model.doGenerateCalls;
+    const [system, user] = call!.prompt;
+    expect(system!.role).toBe("system");
+    expect(system!.content).toContain("Don't add information");
+    expect(system!.content).toContain("Leave out any greeting, closing or signature");
+    expect(user).toEqual({
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: "Ticket subject: Refund request\nCustomer: Bob Miller\n\nDraft reply:\nthx for waiting, refund sent",
+        },
+      ],
+    });
+  });
+
+  it("lets errors from the model reach the caller", async () => {
+    const failing = mock(async () => {
+      throw new Error("credit balance is too low");
+    });
+    const original = model.doGenerate;
+    model.doGenerate = failing as unknown as typeof model.doGenerate;
+
+    try {
+      await expect(polishReply(context)).rejects.toThrow("credit balance is too low");
+    } finally {
+      model.doGenerate = original;
+    }
+  });
+});
