@@ -3,9 +3,12 @@ import {
   updateTicketSchema,
   ticketListQuerySchema,
   type TicketListResponse,
+  type DailyTicketVolume,
+  type TicketStats,
   type TicketSummary,
 } from "core/schemas/tickets.ts";
 import { agentTicketStatuses } from "core/constants/ticket-status.ts";
+import { AI_AGENT_ID } from "core/constants/ai-agent.ts";
 import type { Prisma } from "../generated/prisma/client";
 import { requireAuth } from "../middleware/require-auth";
 import { validate } from "../lib/validate";
@@ -33,7 +36,51 @@ const ticketDetailSelect = {
   updatedAt: true,
 } satisfies Prisma.TicketSelect;
 
+// What get_ticket_stats returns. Postgres COUNT is a bigint, which Prisma
+// gives back as a BigInt; JSON can't hold those, so they become numbers.
+interface TicketStatsRow {
+  totalTickets: bigint;
+  openTickets: bigint;
+  resolvedByAI: bigint;
+  aiResolutionRate: number;
+  avgResolutionTime: number;
+}
+
 const router = Router();
+
+// Before /:id, so "stats" isn't taken for a ticket id. The SQL lives in the
+// get_ticket_stats function (see its migration).
+router.get("/stats", requireAuth, async (_req, res) => {
+  const [row] = await prisma.$queryRaw<
+    [TicketStatsRow]
+  >`SELECT * FROM get_ticket_stats(${AI_AGENT_ID})`;
+
+  res.json({
+    totalTickets: Number(row.totalTickets),
+    openTickets: Number(row.openTickets),
+    resolvedByAI: Number(row.resolvedByAI),
+    aiResolutionRate: row.aiResolutionRate,
+    avgResolutionTime: row.avgResolutionTime,
+  } satisfies TicketStats);
+});
+
+const VOLUME_DAYS = 30;
+
+// One row of get_daily_ticket_volume. COUNT is a bigint, as in TicketStatsRow.
+interface DailyVolumeRow {
+  date: string;
+  tickets: bigint;
+}
+
+// The days are counted in the get_daily_ticket_volume function (see its migration).
+router.get("/stats/daily-volume", requireAuth, async (_req, res) => {
+  const rows = await prisma.$queryRaw<
+    DailyVolumeRow[]
+  >`SELECT * FROM get_daily_ticket_volume(${VOLUME_DAYS}::integer)`;
+
+  const data = rows.map(({ date, tickets }) => ({ date, tickets: Number(tickets) }));
+  res.json({ data } satisfies DailyTicketVolume);
+});
 
 router.get("/", requireAuth, async (req, res) => {
   const query = validate(ticketListQuerySchema, req.query, res);

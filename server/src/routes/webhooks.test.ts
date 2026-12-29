@@ -51,7 +51,7 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(sendAutoResolveJob).not.toHaveBeenCalled();
   });
 
-  it("creates a ticket, without the reply prefixes, when no open ticket matches", async () => {
+  it("creates a ticket assigned to the AI, without the reply prefixes, when no open ticket matches", async () => {
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue({ id: 8 });
 
@@ -66,6 +66,7 @@ describe("POST /api/webhooks/inbound-email", () => {
         bodyHtml: null,
         senderName: "Alice Smith",
         senderEmail: "alice@example.com",
+        assignedToId: "ai-agent",
       },
     });
     expect(db.reply.create).not.toHaveBeenCalled();

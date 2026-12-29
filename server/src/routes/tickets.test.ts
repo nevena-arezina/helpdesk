@@ -24,6 +24,57 @@ const patch = (body: unknown, id: string | number = 7) =>
 const list = (query = "") => request(ticketsRouter, "GET", `/${query}`);
 const findManyArgs = () => db.ticket.findMany.mock.calls[0]![0];
 
+describe("GET /api/tickets/stats", () => {
+  it("returns the dashboard stats for the AI agent, with the counts as numbers", async () => {
+    db.$queryRaw.mockResolvedValue([
+      {
+        totalTickets: 40n,
+        openTickets: 12n,
+        resolvedByAI: 9n,
+        aiResolutionRate: 37.5,
+        avgResolutionTime: 5400,
+      },
+    ]);
+
+    const res = await request(ticketsRouter, "GET", "/stats");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      totalTickets: 40,
+      openTickets: 12,
+      resolvedByAI: 9,
+      aiResolutionRate: 37.5,
+      avgResolutionTime: 5400,
+    });
+    // A tagged template: the strings, then the values bound as parameters.
+    const [strings, aiAgentId] = db.$queryRaw.mock.calls[0]!;
+    expect(strings.join("?")).toBe("SELECT * FROM get_ticket_stats(?)");
+    expect(aiAgentId).toBe("ai-agent");
+  });
+});
+
+describe("GET /api/tickets/stats/daily-volume", () => {
+  it("returns the last 30 days from get_daily_ticket_volume, with the counts as numbers", async () => {
+    db.$queryRaw.mockResolvedValue([
+      { date: "2026-12-28", tickets: 0n },
+      { date: "2026-12-29", tickets: 5n },
+    ]);
+
+    const res = await request(ticketsRouter, "GET", "/stats/daily-volume");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      data: [
+        { date: "2026-12-28", tickets: 0 },
+        { date: "2026-12-29", tickets: 5 },
+      ],
+    });
+    const [strings, days] = db.$queryRaw.mock.calls[0]!;
+    expect(strings.join("?")).toBe("SELECT * FROM get_daily_ticket_volume(?::integer)");
+    expect(days).toBe(30);
+  });
+});
+
 describe("GET /api/tickets", () => {
   it("returns the first 10 tickets, newest first, with the total", async () => {
     db.ticket.findMany.mockResolvedValue([{ id: 7 }]);

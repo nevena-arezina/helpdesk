@@ -5,6 +5,21 @@ import usersRouter from "./users";
 
 const agent = { id: "u2", name: "Jane Doe", role: "agent", deletedAt: null };
 
+describe("GET /api/users", () => {
+  it("lists users who haven't been deleted, except the AI agent", async () => {
+    db.user.findMany.mockResolvedValue([agent]);
+
+    const res = await request(usersRouter, "GET", "/");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ users: [agent] });
+    expect(db.user.findMany.mock.calls[0]![0].where).toEqual({
+      deletedAt: null,
+      id: { not: "ai-agent" },
+    });
+  });
+});
+
 describe("DELETE /api/users/:id", () => {
   it("unassigns the user's tickets in the same transaction as the delete", async () => {
     db.user.findUnique.mockResolvedValue(agent);

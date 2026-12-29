@@ -27,6 +27,20 @@ export function formatRelative(iso: string, now = new Date()) {
   return relativeFormat.format(-Math.floor(seconds / 86400), "day");
 }
 
+// Seconds as the two largest units, e.g. "2d 3h", "4h 12m" or "35m".
+// 0 means nothing has been resolved yet.
+export function formatDuration(seconds: number): string {
+  if (seconds <= 0) return "N/A";
+
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
 // "Alice Smith" → "AS": first and last word only.
 export function initials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);

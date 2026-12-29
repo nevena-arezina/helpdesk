@@ -1,6 +1,7 @@
 // Fills the tickets table with 100 sample tickets for trying out sorting and
-// filtering, then adds sample replies to a few (seed-replies.ts). Replaces
-// every existing ticket and reply. Run from server/:
+// filtering, then adds sample replies to a few (seed-replies.ts) and marks
+// some as resolved by the AI (seed-resolutions.ts). Replaces every existing
+// ticket and reply. Run from server/:
 //   bun prisma/seed-tickets.ts
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -10,6 +11,7 @@ import {
   type TicketStatus,
 } from "../src/generated/prisma/client";
 import { seedReplies } from "./seed-replies";
+import { seedResolutions } from "./seed-resolutions";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -138,6 +140,16 @@ const rows: Row[] = [
   ["closed", refund, "Ava Martin", "ava.martin@example.net", "2026-10-01T09:39:00Z", "Cancel and refund my September payment", "I meant to cancel before September renewed. Please cancel and refund."],
 ];
 
+// When a resolved or closed ticket was dealt with: 3 to 38 hours after it
+// came in, the way an agent would get to it, so the dashboard's average
+// resolution time looks real. Varies with the hour the ticket arrived.
+// Open tickets keep the time of seeding.
+function seededUpdatedAt(status: TicketStatus, createdAt: Date) {
+  if (status !== "resolved" && status !== "closed") return undefined;
+  const hours = 3 + (createdAt.getUTCHours() % 6) * 7;
+  return new Date(createdAt.getTime() + hours * 60 * 60 * 1000);
+}
+
 async function main() {
   await prisma.ticket.deleteMany();
 
@@ -145,10 +157,13 @@ async function main() {
     data: rows.map(
       ([status, category, senderName, senderEmail, createdAt, subject, body]) => ({
         status,
+        // Given here, the trigger keeps it rather than using the seeding time.
+        resolvedAt: status === "resolved" ? seededUpdatedAt(status, new Date(createdAt)) : null,
         category,
         senderName,
         senderEmail,
         createdAt: new Date(createdAt),
+        updatedAt: seededUpdatedAt(status, new Date(createdAt)),
         subject,
         body,
       }),
@@ -158,6 +173,7 @@ async function main() {
   console.log(`Seeded ${count} tickets.`);
 
   await seedReplies(prisma);
+  await seedResolutions(prisma);
 }
 
 main()

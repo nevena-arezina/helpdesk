@@ -66,3 +66,22 @@ export interface TicketListResponse<T> {
 export interface TicketSummary {
   summary: string;
 }
+
+// GET /api/tickets/stats: the dashboard's numbers. Totals count only the
+// tickets agents see (open, resolved, closed). aiResolutionRate is the share of
+// resolved tickets the AI resolved, as a percentage with one decimal.
+// avgResolutionTime is in seconds; 0 when nothing has been resolved yet.
+export interface TicketStats {
+  totalTickets: number;
+  openTickets: number;
+  resolvedByAI: number;
+  aiResolutionRate: number;
+  avgResolutionTime: number;
+}
+
+// GET /api/tickets/stats/daily-volume: tickets created on each of the last 30
+// days (UTC), oldest first, today included. Days without tickets are 0. Counts
+// the same tickets as totalTickets.
+export interface DailyTicketVolume {
+  data: { date: string; tickets: number }[];
+}

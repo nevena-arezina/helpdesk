@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { Role } from "../src/generated/prisma/client";
 import { hashPassword } from "better-auth/crypto";
+import { AI_AGENT_ID } from "core/constants/ai-agent.ts";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -75,10 +76,35 @@ async function seedUser({ name, role, emailVar, passwordVar }: SeedUser) {
   console.log(`${name} user ${email} created successfully.`);
 }
 
+// The user the AI works as. It has no account, so nobody can sign in as it.
+async function seedAiAgent() {
+  const existing = await prisma.user.findUnique({ where: { id: AI_AGENT_ID } });
+  if (existing) {
+    console.log("AI agent user already exists — skipping.");
+    return;
+  }
+
+  const now = new Date();
+  await prisma.user.create({
+    data: {
+      id: AI_AGENT_ID,
+      name: "AI",
+      email: "ai@helpdesk.local",
+      emailVerified: false,
+      role: Role.agent,
+      createdAt: now,
+      updatedAt: now,
+    },
+  });
+
+  console.log("AI agent user created successfully.");
+}
+
 async function main() {
   for (const user of users) {
     await seedUser(user);
   }
+  await seedAiAgent();
 }
 
 main()

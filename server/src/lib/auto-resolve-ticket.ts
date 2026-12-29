@@ -66,7 +66,7 @@ export async function registerAutoResolveWorker(boss: PgBoss): Promise<void> {
       console.error(`Auto-resolve AI call failed for ticket ${ticketId}:`, error);
       await prisma.ticket.updateMany({
         where: { id: ticketId, status: "processing" },
-        data: { status: "open" },
+        data: { status: "open", assignedToId: null },
       });
       return;
     }
@@ -74,7 +74,7 @@ export async function registerAutoResolveWorker(boss: PgBoss): Promise<void> {
     if (response === "ESCALATE") {
       await prisma.ticket.updateMany({
         where: { id: ticketId, status: "processing" },
-        data: { status: "open" },
+        data: { status: "open", assignedToId: null },
       });
     } else {
       // Together, and the reply only if the ticket was still the AI's to resolve.

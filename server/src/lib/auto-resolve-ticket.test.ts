@@ -97,23 +97,23 @@ describe("registerAutoResolveWorker", () => {
     });
   });
 
-  it("opens the ticket for agents when the model escalates", async () => {
+  it("opens the ticket for agents, unassigned from the AI, when the model escalates", async () => {
     modelReply = "ESCALATE";
 
     await runJob();
 
-    expect(statusUpdates()[1]).toEqual({ where: { id: 8, status: "processing" }, data: { status: "open" } });
+    expect(statusUpdates()[1]).toEqual({ where: { id: 8, status: "processing" }, data: { status: "open", assignedToId: null } });
     expect(db.reply.create).not.toHaveBeenCalled();
   });
 
-  it("opens the ticket for agents, without retrying, when the model fails", async () => {
+  it("opens the ticket for agents, unassigned and without retrying, when the model fails", async () => {
     modelError = new Error("credit balance is too low");
     const consoleError = spyOn(console, "error").mockImplementation(() => {});
 
     try {
       await runJob();
 
-      expect(statusUpdates()[1]).toEqual({ where: { id: 8, status: "processing" }, data: { status: "open" } });
+      expect(statusUpdates()[1]).toEqual({ where: { id: 8, status: "processing" }, data: { status: "open", assignedToId: null } });
       expect(db.reply.create).not.toHaveBeenCalled();
       expect(consoleError).toHaveBeenCalledWith("Auto-resolve AI call failed for ticket 8:", expect.any(Error));
     } finally {

@@ -21,6 +21,7 @@ export const db = {
   reply: { findMany: fn(), create: fn() },
   session: { deleteMany: fn() },
   account: { create: fn(), updateMany: fn() },
+  $queryRaw: fn(),
   // Array form: the queries are already running, so wait for them all.
   // Callback form: the callback gets this mock as its transaction client.
   $transaction: mock((arg: unknown[] | ((tx: unknown) => Promise<unknown>)) =>
@@ -62,6 +63,7 @@ afterEach(() => {
   for (const model of [db.user, db.ticket, db.reply, db.session, db.account]) {
     for (const method of Object.values(model)) method.mockReset();
   }
+  db.$queryRaw.mockReset();
   db.$transaction.mockClear();
   // Call history only: the fake's behaviour stays.
   for (const method of Object.values(boss)) method.mockClear();

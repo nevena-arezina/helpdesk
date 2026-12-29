@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatDateTime, formatRelative } from "./format";
+import { formatDate, formatDateTime, formatDuration, formatRelative } from "./format";
 
 // Built from local parts so the tests pass in any time zone.
 const local = (y: number, m: number, d: number, h = 0, min = 0) =>
@@ -48,5 +48,17 @@ describe("formatRelative", () => {
   it("shows the date and time for times in the future", () => {
     const iso = ago(-60);
     expect(formatRelative(iso, now)).toBe(formatDateTime(iso));
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [0, "N/A"],
+    [59, "0m"],
+    [35 * 60, "35m"],
+    [4 * 3600 + 12 * 60, "4h 12m"],
+    [86400 + 3600 * 5 + 60 * 30, "1d 5h"],
+  ])("formats %i seconds as %s", (seconds, expected) => {
+    expect(formatDuration(seconds)).toBe(expected);
   });
 });

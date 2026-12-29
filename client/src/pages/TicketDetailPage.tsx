@@ -110,10 +110,15 @@ export default function TicketDetailPage() {
   ];
 
   // null is "Unassigned". Deleted users never appear: deleting a user
-  // unassigns their tickets.
+  // unassigns their tickets. The AI isn't in the agents list, so a ticket it
+  // resolved lists it as its current assignee only.
+  const assignee = ticket?.assignedTo;
   const agentItems: { value: string | null; label: string }[] = [
     { value: null, label: "Unassigned" },
     ...(agents ?? []).map((agent) => ({ value: agent.id, label: agent.name })),
+    ...(assignee && agents && !agents.some((agent) => agent.id === assignee.id)
+      ? [{ value: assignee.id, label: assignee.name }]
+      : []),
   ];
 
   return (

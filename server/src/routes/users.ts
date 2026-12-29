@@ -2,6 +2,7 @@ import { Router } from "express";
 import { hashPassword } from "better-auth/crypto";
 import { createUserSchema, updateUserSchema } from "core/schemas/users.ts";
 import { Role } from "core/constants/role.ts";
+import { AI_AGENT_ID } from "core/constants/ai-agent.ts";
 import { requireAuth } from "../middleware/require-auth";
 import { requireAdmin } from "../middleware/require-admin";
 import { validate } from "../lib/validate";
@@ -22,7 +23,8 @@ router.use(requireAuth, requireAdmin);
 
 router.get("/", async (_req, res) => {
   const users = await prisma.user.findMany({
-    where: { deletedAt: null },
+    // The AI agent is left out: it can't sign in, and must not be edited or deleted.
+    where: { deletedAt: null, id: { not: AI_AGENT_ID } },
     select: userSelect,
     orderBy: { createdAt: "asc" },
   });

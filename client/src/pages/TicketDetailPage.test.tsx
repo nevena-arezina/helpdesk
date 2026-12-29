@@ -245,6 +245,23 @@ describe("TicketDetailPage", () => {
       ]);
     });
 
+    it("shows the AI as the assignee of a ticket it resolved, though it isn't an agent", async () => {
+      mockApi({ ...ticket, status: "resolved", assignedTo: { id: "ai-agent", name: "AI" } });
+      renderPage();
+      const user = userEvent.setup();
+
+      await waitFor(() => expect(assigneeSelect()).toHaveTextContent("AI"));
+      await user.click(assigneeSelect());
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((o) => o.textContent)).toEqual([
+        "Unassigned",
+        "Agent Smith",
+        "Jane Doe",
+        "AI",
+      ]);
+    });
+
     it("assigns the ticket to the chosen agent", async () => {
       mockApi();
       mockedAxios.patch.mockResolvedValue({
