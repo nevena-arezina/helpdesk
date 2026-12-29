@@ -10,6 +10,12 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  advanced: {
+    ipAddress: {
+      // Railway's proxy puts the visitor's IP in X-Real-IP (see index.ts).
+      ipAddressHeaders: ["x-real-ip"],
+    },
+  },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,

@@ -3,7 +3,7 @@ import Sentry from "./lib/sentry";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { toNodeHandler } from "better-auth/node";
 import prisma from "./db";
 import { auth } from "./lib/auth";
@@ -39,6 +39,9 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many requests, please try again later" },
   skip: () => !isProduction,
+  // Railway's proxy puts the visitor's IP in X-Real-IP. Without this, every
+  // request would look like it came from the proxy and share one limit.
+  keyGenerator: (req) => ipKeyGenerator(req.get("x-real-ip") ?? req.ip ?? ""),
 });
 
 // Mount Better Auth handler BEFORE express.json()
