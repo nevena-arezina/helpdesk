@@ -3,7 +3,7 @@ import { inboundEmailSchema } from "core/schemas/tickets.ts";
 import { requireWebhookSecret } from "../middleware/require-webhook-secret";
 import { validate } from "../lib/validate";
 import prisma from "../db";
-import { classifyTicketInBackground } from "../lib/classify-ticket";
+import { sendClassifyTicketJob } from "../lib/queue";
 
 function stripSubjectPrefixes(subject: string): string {
   return subject.replace(/^(Re:\s*|Fwd:\s*)+/i, "").trim();
@@ -52,8 +52,10 @@ router.post("/inbound-email", requireWebhookSecret, async (req, res) => {
 
   res.status(201).json({ ticket });
 
-  // Not awaited: the webhook answers right away and the category is filled in later.
-  classifyTicketInBackground(ticket);
+  // Queued after responding: a worker fills in the category later, retrying if it fails.
+  sendClassifyTicketJob(ticket).catch((error) =>
+    console.error(`Failed to queue classification for ticket ${ticket.id}:`, error),
+  );
 });
 
 export default router;

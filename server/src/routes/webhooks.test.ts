@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { db } from "../test/setup";
 import { request } from "../test/request";
 
-// The route never calls the model: classify-ticket has its own tests.
-const classifyTicketInBackground = mock<(...args: any[]) => void>();
-mock.module("../lib/classify-ticket", () => ({ classifyTicketInBackground }));
-beforeEach(() => classifyTicketInBackground.mockReset());
+// The route only queues the job: lib/queue has its own tests.
+const sendClassifyTicketJob = mock<(...args: any[]) => Promise<void>>();
+mock.module("../lib/queue", () => ({ sendClassifyTicketJob }));
+beforeEach(() => {
+  sendClassifyTicketJob.mockReset();
+  sendClassifyTicketJob.mockResolvedValue(undefined);
+});
 
 const { default: webhooksRouter } = await import("./webhooks");
 
@@ -39,7 +42,7 @@ describe("POST /api/webhooks/inbound-email", () => {
       data: { body: "Still broken", bodyHtml: null, senderType: "customer", ticketId: 7 },
     });
     expect(db.ticket.create).not.toHaveBeenCalled();
-    expect(classifyTicketInBackground).not.toHaveBeenCalled();
+    expect(sendClassifyTicketJob).not.toHaveBeenCalled();
   });
 
   it("creates a ticket, without the reply prefixes, when no open ticket matches", async () => {
@@ -62,14 +65,35 @@ describe("POST /api/webhooks/inbound-email", () => {
     expect(db.reply.create).not.toHaveBeenCalled();
   });
 
-  it("classifies the new ticket in the background", async () => {
+  it("queues the new ticket for classification", async () => {
     const ticket = { id: 8, subject: "Cannot log in", body: "Still broken" };
     db.ticket.findFirst.mockResolvedValue(null);
     db.ticket.create.mockResolvedValue(ticket);
 
     await request(webhooksRouter, "POST", url, email);
 
-    expect(classifyTicketInBackground).toHaveBeenCalledWith(ticket);
+    expect(sendClassifyTicketJob).toHaveBeenCalledWith(ticket);
+  });
+
+  it("still creates the ticket when it can't be queued for classification", async () => {
+    const error = new Error("connection lost");
+    db.ticket.findFirst.mockResolvedValue(null);
+    db.ticket.create.mockResolvedValue({ id: 8 });
+    sendClassifyTicketJob.mockRejectedValue(error);
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const res = await request(webhooksRouter, "POST", url, email);
+
+      expect(res.status).toBe(201);
+      await Promise.resolve();
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to queue classification for ticket 8:",
+        error,
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it.each(["RE: ", "Fwd: ", "re: fwd: Re: "])("strips a %p prefix from the subject", async (prefix) => {
@@ -115,7 +139,7 @@ describe("POST /api/webhooks/inbound-email", () => {
 
     expect(res.status).toBe(400);
     expect(db.ticket.findFirst).not.toHaveBeenCalled();
-    expect(classifyTicketInBackground).not.toHaveBeenCalled();
+    expect(sendClassifyTicketJob).not.toHaveBeenCalled();
   });
 
   it("returns 401 for a wrong secret", async () => {
