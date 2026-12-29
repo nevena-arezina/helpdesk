@@ -1,6 +1,7 @@
 import type { PgBoss } from "pg-boss";
 import prisma from "../db";
 import { classifyTicket } from "./ai";
+import Sentry from "./sentry";
 
 const QUEUE_NAME = "classify-ticket";
 
@@ -22,12 +23,17 @@ export async function registerClassifyWorker(boss: PgBoss): Promise<void> {
   await boss.work<ClassifyJobData>(QUEUE_NAME, async (jobs) => {
     const { ticketId, subject, body } = jobs[0]!.data;
 
-    const category = await classifyTicket({ subject, body });
+    try {
+      const category = await classifyTicket({ subject, body });
 
-    await prisma.ticket.update({
-      where: { id: ticketId },
-      data: { category },
-    });
+      await prisma.ticket.update({
+        where: { id: ticketId },
+        data: { category },
+      });
+    } catch (error) {
+      Sentry.captureException(error, { tags: { queue: QUEUE_NAME, ticketId } });
+      throw error;
+    }
   });
 }
 

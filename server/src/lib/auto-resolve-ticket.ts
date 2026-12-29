@@ -4,6 +4,7 @@ import type { PgBoss } from "pg-boss";
 import { generateText } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import prisma from "../db";
+import Sentry from "./sentry";
 
 const QUEUE_NAME = "auto-resolve-ticket";
 
@@ -63,6 +64,7 @@ export async function registerAutoResolveWorker(boss: PgBoss): Promise<void> {
       response = text.trim();
     } catch (error) {
       // Not retried: an agent takes the ticket instead.
+      Sentry.captureException(error, { tags: { queue: QUEUE_NAME, ticketId } });
       console.error(`Auto-resolve AI call failed for ticket ${ticketId}:`, error);
       await prisma.ticket.updateMany({
         where: { id: ticketId, status: "processing" },
@@ -78,21 +80,26 @@ export async function registerAutoResolveWorker(boss: PgBoss): Promise<void> {
       });
     } else {
       // Together, and the reply only if the ticket was still the AI's to resolve.
-      await prisma.$transaction(async (tx) => {
-        const { count } = await tx.ticket.updateMany({
-          where: { id: ticketId, status: "processing" },
-          data: { status: "resolved" },
+      try {
+        await prisma.$transaction(async (tx) => {
+          const { count } = await tx.ticket.updateMany({
+            where: { id: ticketId, status: "processing" },
+            data: { status: "resolved" },
+          });
+          if (count === 0) return;
+          await tx.reply.create({
+            data: {
+              body: response,
+              senderType: "agent",
+              ticketId,
+              userId: null,
+            },
+          });
         });
-        if (count === 0) return;
-        await tx.reply.create({
-          data: {
-            body: response,
-            senderType: "agent",
-            ticketId,
-            userId: null,
-          },
-        });
-      });
+      } catch (error) {
+        Sentry.captureException(error, { tags: { queue: QUEUE_NAME, ticketId } });
+        throw error;
+      }
     }
   });
 }

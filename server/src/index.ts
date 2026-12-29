@@ -1,3 +1,4 @@
+import Sentry from "./lib/sentry";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -64,6 +65,9 @@ app.use("/api/tickets", ticketsRouter);
 app.use("/api/agents", agentsRouter);
 app.use("/api/webhooks", webhooksRouter);
 
+// After the routes: reports errors they throw to Sentry, then passes them on.
+Sentry.setupExpressErrorHandler(app);
+
 if (!process.env.WEBHOOK_SECRET) {
   console.warn("Warning: WEBHOOK_SECRET is not set. Webhook endpoints will return 500.");
 }
@@ -88,6 +92,7 @@ async function boot() {
 }
 
 boot().catch((error) => {
+  Sentry.captureException(error);
   console.error("Failed to start server:", error);
   process.exit(1);
 });

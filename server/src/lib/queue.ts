@@ -1,4 +1,5 @@
 import { PgBoss } from "pg-boss";
+import Sentry from "./sentry";
 import { registerClassifyWorker } from "./classify-ticket";
 import { registerAutoResolveWorker } from "./auto-resolve-ticket";
 
@@ -6,7 +7,10 @@ import { registerAutoResolveWorker } from "./auto-resolve-ticket";
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
 
 // Without a listener, an error in pg-boss's background work would crash the server.
-boss.on("error", (error) => console.error("Job queue error:", error));
+boss.on("error", (error) => {
+  Sentry.captureException(error);
+  console.error("Job queue error:", error);
+});
 
 export { boss };
 
