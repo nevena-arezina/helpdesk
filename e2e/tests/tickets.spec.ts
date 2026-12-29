@@ -53,7 +53,7 @@ test("a webhook-created ticket appears in the list and opens its detail page", a
 
   await loginAsAgent(page);
   await waitForHandoff(page, ticket.id);
-  await page.getByRole("link", { name: "Tickets" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Tickets/ }).click();
   // Narrow to our row so it is on page 1 despite parallel tests' tickets.
   await page.getByRole("searchbox", { name: "Search tickets" }).fill(ticket.subject);
   await expect(page.getByRole("row").filter({ hasText: ticket.subject })).toContainText("Webhook Wendy");

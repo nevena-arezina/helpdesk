@@ -3,6 +3,7 @@ import axios from "axios";
 import { Role } from "core/constants/role.ts";
 import ErrorAlert from "@/components/ErrorAlert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -98,8 +99,8 @@ export default function UsersTable({ onCreate, onEdit, onDelete }: UsersTablePro
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4">
         <CardTitle>All users</CardTitle>
         <CardDescription>
           {isLoading ? (
@@ -111,7 +112,7 @@ export default function UsersTable({ onCreate, onEdit, onDelete }: UsersTablePro
       </CardHeader>
       <CardContent className="px-0">
         <Table>
-          <TableHeader>
+          <TableHeader className="bg-muted/60 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
             <TableRow>
               <TableHead className="pl-6">User</TableHead>
               <TableHead>Role</TableHead>
@@ -159,12 +160,15 @@ export default function UsersTable({ onCreate, onEdit, onDelete }: UsersTablePro
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={isAdmin ? "default" : "secondary"} className="capitalize">
+                        <Badge
+                          variant="outline"
+                          className={cn("h-6 rounded-md capitalize", isAdmin && "border-primary/30 bg-agent-soft text-primary")}
+                        >
                           {isAdmin ? <ShieldCheck /> : <UserRound />}
                           {user.role}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
+                      <TableCell className="text-muted-foreground tabular-nums">
                         {formatDate(user.createdAt)}
                       </TableCell>
                       <TableCell className="pr-6">

@@ -8,14 +8,6 @@ export const agentTicketStatuses = ["open", "resolved", "closed"] as const;
 
 export type AgentTicketStatus = (typeof agentTicketStatuses)[number];
 
-export const statusVariant: Record<TicketStatus, "default" | "secondary" | "outline"> = {
-  new: "outline",
-  processing: "outline",
-  open: "default",
-  resolved: "secondary",
-  closed: "outline",
-};
-
 export const statusLabel: Record<TicketStatus, string> = {
   new: "New",
   processing: "Processing",

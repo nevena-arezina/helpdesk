@@ -16,9 +16,10 @@ const stats: TicketStats = {
   avgResolutionTime: 2 * 86400 + 3 * 3600,
 };
 
-// The card's value, found by its title.
+// A stat's value, found by its title.
 const cardValue = (title: string) =>
-  screen.getByText(title).closest("[data-slot=card]")?.querySelector("p")?.textContent;
+  screen.getByText(title).closest("[data-slot=stat]")?.querySelector("[data-slot=stat-value]")
+    ?.textContent;
 
 // Answers the stats request with data. The chart's request is covered in
 // TicketVolumeChart.test.tsx: here it gets an empty month.
@@ -72,7 +73,7 @@ describe("HomePage", () => {
     const { container } = renderWithQuery(<HomePage />);
 
     expect(screen.getByText("Total tickets")).toBeInTheDocument();
-    // One per card, and one for the chart.
+    // One per stat, and one for the chart.
     expect(container.querySelectorAll("[data-slot=skeleton]")).toHaveLength(6);
   });
 

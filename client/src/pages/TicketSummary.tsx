@@ -32,17 +32,17 @@ export default function TicketSummary({ ticketId }: TicketSummaryProps) {
         className="w-full"
         onClick={() => summarize.mutate()}
       >
-        <Sparkles className="text-primary" />
+        <Sparkles className="text-ai" />
         Summarize with AI
       </Button>
     );
   }
 
   return (
-    <Card size="sm">
+    <Card size="sm" className="bg-ai-soft/60 ring-ai/30">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" />
+        <CardTitle className="flex items-center gap-2 text-ai-foreground">
+          <Sparkles className="size-4" />
           AI Summary
         </CardTitle>
         <CardAction>

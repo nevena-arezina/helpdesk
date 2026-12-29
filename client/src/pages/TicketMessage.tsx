@@ -59,7 +59,7 @@ export default function TicketMessage({
           <AvatarFallback
             className={cn(
               "text-xs font-medium",
-              senderType === "agent" && "bg-primary text-primary-foreground",
+              senderType === "agent" && "bg-agent-soft text-primary",
             )}
           >
             {initials(name)}
@@ -67,12 +67,14 @@ export default function TicketMessage({
         </Avatar>
       }
     >
-      <Card size="sm" className={cn(senderType === "agent" && "bg-muted/50")}>
+      <Card size="sm" className={cn(senderType === "agent" && "bg-agent-soft/40")}>
         <CardHeader className="flex flex-row items-baseline gap-3">
           {/* Wraps rather than cutting the name off on narrow screens. */}
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <CardTitle className="break-words">{name}</CardTitle>
-            <Badge variant="outline">{senderTypeLabel[senderType]}</Badge>
+            <Badge variant="outline" className="rounded-md">
+              {senderTypeLabel[senderType]}
+            </Badge>
             {description && (
               <span className="truncate text-xs text-muted-foreground">{description}</span>
             )}

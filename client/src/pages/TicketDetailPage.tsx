@@ -11,13 +11,13 @@ import {
 import {
   agentTicketStatuses,
   statusLabel,
-  statusVariant,
   type AgentTicketStatus,
   type TicketStatus,
 } from "core/constants/ticket-status.ts";
 import type { UpdateTicketInput } from "core/schemas/tickets.ts";
 import ErrorAlert from "@/components/ErrorAlert";
 import RelativeTime from "@/components/RelativeTime";
+import StatusBadge from "@/components/StatusBadge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -94,6 +94,8 @@ export default function TicketDetailPage() {
       queryClient.setQueryData(["ticket", id], updated);
       // The list shows status and category, so it's out of date now.
       queryClient.invalidateQueries({ queryKey: ["tickets"] });
+      // So do the dashboard's numbers and the sidebar's open count.
+      queryClient.invalidateQueries({ queryKey: ["ticket-stats"] });
     },
   });
 
@@ -145,17 +147,19 @@ export default function TicketDetailPage() {
 
       {ticket && (
         <>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight break-words">
+          <div className="space-y-3 border-b pb-6">
+            <h1 className="font-display text-[1.75rem] leading-tight break-words">
               {ticket.subject}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              <Badge variant={statusVariant[ticket.status]}>{statusLabel[ticket.status]}</Badge>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+              <StatusBadge status={ticket.status} />
               {ticket.category && (
-                <Badge variant="secondary">{categoryLabel[ticket.category]}</Badge>
+                <Badge variant="outline" className="h-6 rounded-md">
+                  {categoryLabel[ticket.category]}
+                </Badge>
               )}
-              <span>Ticket #{ticket.id}</span>
-              <span aria-hidden>·</span>
+              <span className="tabular-nums">Ticket #{ticket.id}</span>
+              <MetaDivider />
               <span>
                 Opened <RelativeTime date={ticket.createdAt} />
               </span>
@@ -340,13 +344,18 @@ function TicketDetailSkeleton() {
   );
 }
 
-// "· 3 replies" in the header, once the replies have loaded.
+// A thin rule between items in the header's meta line.
+function MetaDivider() {
+  return <span aria-hidden className="h-3.5 w-px bg-border" />;
+}
+
+// "3 replies" in the header, once the replies have loaded.
 function ReplyCount({ ticketId }: { ticketId: number }) {
   const { data: replies } = useReplies(ticketId);
   if (!replies) return null;
   return (
     <>
-      <span aria-hidden>·</span>
+      <MetaDivider />
       <span>
         {replies.length} {replies.length === 1 ? "reply" : "replies"}
       </span>
@@ -359,7 +368,7 @@ function CurrentUserAvatar() {
   const { data: session } = useSession();
   return (
     <Avatar>
-      <AvatarFallback className="bg-primary text-xs font-medium text-primary-foreground">
+      <AvatarFallback className="bg-agent-soft text-xs font-medium text-primary">
         {session ? initials(session.user.name) : null}
       </AvatarFallback>
     </Avatar>

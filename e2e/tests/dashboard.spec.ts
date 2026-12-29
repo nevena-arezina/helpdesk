@@ -37,14 +37,13 @@ test("dashboard counts a ticket resolved by the AI", async ({ page, request }) =
   expect(patch.ok()).toBe(true);
 
   await page.reload();
-  // The card's value: its first paragraph once loaded (the caption comes after
-  // it). Positive patterns, so the checks wait for the numbers to arrive.
+  // A stat's value, once loaded. Positive patterns, so the checks wait for
+  // the numbers to arrive.
   const cardValue = (title: string) =>
     page
       .getByText(title, { exact: true })
-      .locator("xpath=ancestor::*[@data-slot='card'][1]")
-      .locator("p")
-      .first();
+      .locator("xpath=ancestor::*[@data-slot='stat'][1]")
+      .locator("[data-slot=stat-value]");
 
   const nonZeroCount = /^[1-9][\d,]*$/;
   await expect(cardValue("Total tickets")).toHaveText(nonZeroCount);

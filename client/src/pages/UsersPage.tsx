@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import PageHeader from "@/components/PageHeader";
 import DeleteUserDialog, { type DeletableUser } from "./DeleteUserDialog";
 import UserForm, { type EditableUser } from "./UserForm";
 import UsersTable from "./UsersTable";
@@ -29,18 +30,16 @@ export default function UsersPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage who can sign in to the helpdesk.
-          </p>
-        </div>
-        <Button onClick={() => openDialog(null)}>
-          <Plus />
-          New User
-        </Button>
-      </div>
+      <PageHeader
+        title="Users"
+        description="Manage who can sign in to the helpdesk."
+        actions={
+          <Button onClick={() => openDialog(null)}>
+            <Plus />
+            New User
+          </Button>
+        }
+      />
       <UsersTable
         onCreate={() => openDialog(null)}
         onEdit={({ id, name, email }) => openDialog({ id, name, email })}

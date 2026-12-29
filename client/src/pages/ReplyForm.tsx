@@ -105,7 +105,7 @@ export default function ReplyForm({ ticketId, senderName }: ReplyFormProps) {
               disabled={!hasDraft || polishMutation.isPending || sendMutation.isPending}
               onClick={() => polishMutation.mutate({ body: getValues("body") })}
             >
-              <Sparkles />
+              <Sparkles className="text-ai" />
               {polishMutation.isPending ? "Polishing..." : "Polish"}
             </Button>
             <Button type="submit" disabled={!hasDraft || sendMutation.isPending || polishMutation.isPending}>

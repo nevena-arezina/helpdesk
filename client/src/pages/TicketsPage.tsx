@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TicketFilters } from "@/lib/ticket-filters";
+import PageHeader from "@/components/PageHeader";
 import TicketsFilters from "./TicketsFilters";
 import TicketsTable from "./TicketsTable";
 
@@ -8,12 +9,7 @@ export default function TicketsPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
-        <p className="text-sm text-muted-foreground">
-          Support requests sent to your support address.
-        </p>
-      </div>
+      <PageHeader title="Tickets" description="Support requests sent to your support address." />
       <TicketsFilters filters={filters} onChange={setFilters} />
       <TicketsTable filters={filters} onClearFilters={() => setFilters({})} />
     </div>

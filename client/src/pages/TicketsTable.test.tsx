@@ -107,7 +107,7 @@ describe("TicketsTable", () => {
 
     await screen.findByText("Cannot log in to my account");
     const [, ...rows] = screen.getAllByRole("row");
-    expect(rows.map((row) => within(row).getAllByRole("cell")[0]!.textContent)).toEqual([
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
       "Cannot log in to my account",
       "Refund for order #123",
       "How do I reset my password?",
@@ -229,7 +229,7 @@ describe("TicketsTable", () => {
 
       await waitFor(() => {
         const [, ...rows] = screen.getAllByRole("row");
-        expect(rows.map((row) => within(row).getAllByRole("cell")[0]!.textContent)).toEqual([
+        expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
           "How do I reset my password?",
           "Refund for order #123",
           "Cannot log in to my account",

@@ -89,8 +89,10 @@ export default function TicketVolumeChart() {
                 />
               </BarChart>
             </ChartContainer>
-            {/* The same numbers for screen readers, which can't read the bars. */}
-            <table className="sr-only">
+            {/* The same numbers for screen readers, which can't read the bars. The wrapper
+                hides it: sr-only on a table itself doesn't clip its rows. */}
+            <div className="sr-only">
+            <table>
               <caption>Tickets per day, last 30 days</caption>
               <thead>
                 <tr>
@@ -107,6 +109,7 @@ export default function TicketVolumeChart() {
                 ))}
               </tbody>
             </table>
+            </div>
           </>
         )}
       </CardContent>

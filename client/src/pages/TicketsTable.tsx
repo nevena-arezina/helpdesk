@@ -23,10 +23,10 @@ import {
   SearchX,
 } from "lucide-react";
 import { categoryLabel, type TicketCategory } from "core/constants/ticket-category.ts";
-import { statusLabel, statusVariant, type TicketStatus } from "core/constants/ticket-status.ts";
+import type { TicketStatus } from "core/constants/ticket-status.ts";
 import type { TicketListQuery, TicketListResponse } from "core/schemas/tickets.ts";
 import ErrorAlert from "@/components/ErrorAlert";
-import { Badge } from "@/components/ui/badge";
+import StatusBadge from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -76,12 +76,14 @@ const columns = column.columns([
   column.accessor("subject", {
     header: "Subject",
     cell: (info) => (
-      <Link
-        to={`/tickets/${info.row.original.id}`}
-        className="link block max-w-80 truncate font-medium"
-      >
-        {info.getValue()}
-      </Link>
+      <div className="flex max-w-96 items-baseline gap-2">
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          #{info.row.original.id}
+        </span>
+        <Link to={`/tickets/${info.row.original.id}`} className="link truncate font-medium">
+          {info.getValue()}
+        </Link>
+      </div>
     ),
   }),
   column.accessor("senderName", {
@@ -97,16 +99,14 @@ const columns = column.columns([
   }),
   column.accessor("status", {
     header: "Status",
-    cell: (info) => (
-      <Badge variant={statusVariant[info.getValue()]}>{statusLabel[info.getValue()]}</Badge>
-    ),
+    cell: (info) => <StatusBadge status={info.getValue()} />,
   }),
   column.accessor("category", {
     header: "Category",
     cell: (info) => {
       const category = info.getValue();
       return category ? (
-        <Badge variant="secondary">{categoryLabel[category]}</Badge>
+        <span>{categoryLabel[category]}</span>
       ) : (
         <span className="text-muted-foreground">—</span>
       );
@@ -115,7 +115,7 @@ const columns = column.columns([
   column.accessor("createdAt", {
     header: "Created",
     cell: (info) => (
-      <span className="text-muted-foreground">{formatDate(info.getValue())}</span>
+      <span className="text-muted-foreground tabular-nums">{formatDate(info.getValue())}</span>
     ),
   }),
 ]);
@@ -245,8 +245,8 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4">
         <CardTitle>All tickets</CardTitle>
         <CardDescription>
           {isLoading ? (
@@ -258,7 +258,7 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
       </CardHeader>
       <CardContent className="px-0">
         <Table>
-          <TableHeader>
+          <TableHeader className="bg-muted/60">
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
                 {group.headers.map((header, i) => {
@@ -275,7 +275,7 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="-ml-2.5"
+                        className="-ml-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         <table.FlexRender header={header} />
@@ -298,8 +298,8 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
                         <Skeleton className="h-3 w-40" />
                       </div>
                     </TableCell>
-                    <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-                    <TableCell><Skeleton className="h-5 w-24 rounded-full" /></TableCell>
+                    <TableCell><Skeleton className="h-6 w-16" /></TableCell>
+                    <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                     <TableCell className="pr-6"><Skeleton className="h-4 w-24" /></TableCell>
                   </TableRow>
                 ))
@@ -315,7 +315,7 @@ export default function TicketsTable({ filters = {}, onClearFilters }: TicketsTa
           </TableBody>
         </Table>
         {total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-6 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-6 py-3">
             <p className="text-sm text-muted-foreground">{pageRange(pagination, total)}</p>
             <nav aria-label="Pagination" className="flex items-center gap-1">
               <Button
